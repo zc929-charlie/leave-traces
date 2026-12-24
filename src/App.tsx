@@ -1,3 +1,6 @@
+import CampusSources from './features/CampusSources'
+import { newId } from './lib/id'
+import { demoImage, localDay, recentCounts } from '@/lib/demo-tools'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import {
@@ -20,6 +23,7 @@ import {
   Loader2,
   LogOut,
   MapPin,
+  Menu,
   Plus,
   Search,
   ShieldCheck,
@@ -44,8 +48,10 @@ import { useMemories } from './hooks/use-memories'
 import { useGoals } from './hooks/use-goals'
 import { ApiClientError } from './lib/api-client'
 import { AiClientError, chatWithAi, checkAiStatus, type AiStatus, type ChatTurn } from './lib/ai-client'
+import { goalView, useActivities } from './lib/activities'
+import { pendingCandidates, useIgnoredCandidates } from './lib/demo-candidates'
 import { maybeFireDailyReminder } from './lib/local-notify'
-import type { Goal, Memory } from './lib/types'
+import type { Goal, GoalKind, Memory } from './lib/types'
 import './App.css'
 
 type Page = 'today' | 'album' | 'goals' | 'review' | 'cocreate' | 'inbox' | 'explore' | 'profile'
@@ -54,16 +60,6 @@ type ChatMessage = {
   role: 'assistant' | 'user'
   text: string
 }
-
-const moodData = [
-  { day: '12/04', value: 58 },
-  { day: '12/05', value: 76 },
-  { day: '12/06', value: 65 },
-  { day: '12/07', value: 70 },
-  { day: '12/08', value: 84 },
-  { day: '12/09', value: 72 },
-  { day: '12/10', value: 88 },
-]
 
 const navItems: { id: Page; label: string; sub: string; icon: typeof Camera }[] = [
   { id: 'today', label: '今日留迹', sub: 'Today', icon: LayoutDashboard },
@@ -76,11 +72,22 @@ const navItems: { id: Page; label: string; sub: string; icon: typeof Camera }[] 
   { id: 'profile', label: '我的', sub: 'Account', icon: UserRound },
 ]
 
+/** 移动端底栏只保留五个高频入口，低频模块进二级页。 */
+const mobileNav: { id: Page | 'assistant'; label: string; icon: typeof Camera }[] = [
+  { id: 'today', label: '今日', icon: LayoutDashboard },
+  { id: 'album', label: '足迹', icon: Images },
+  { id: 'assistant', label: '助手', icon: Sparkles },
+  { id: 'review', label: '成长', icon: TrendingUp },
+  { id: 'profile', label: '我的', icon: UserRound },
+]
+
+const secondaryItems = navItems.filter((item) => !['today', 'album', 'profile'].includes(item.id))
+
 const pageTitles: Record<Page, { eyebrow: string; title: string; description: string }> = {
   today: { eyebrow: 'MY CAMPUS ARCHIVE', title: '今天，也值得被收藏。', description: '把普通的校园日常，慢慢写成看得见的成长。' },
   album: { eyebrow: 'MEMORY COLLECTION', title: '每一帧，都有来处。', description: '按场景、心情与经历，重新遇见那些真实发生过的时刻。' },
   goals: { eyebrow: 'GROWTH MILESTONES', title: '让目标留下脚印。', description: '把远大的期待拆成小步骤，也把每一次推进记录下来。' },
-  review: { eyebrow: 'LOOKING BACK', title: '回望，是为了更好地出发。', description: '本周记录、目标进度与成长关键词放在一起，自动生成统计与调整建议。' },
+  review: { eyebrow: 'LOOKING BACK', title: '回望，是为了更好地出发。', description: '近 7 天记录、目标进度与成长关键词放在一起，自动生成统计与调整建议。' },
   cocreate: { eyebrow: 'CLASS CO-CREATION', title: '一个人的记录，也能成为一群人的纪念。', description: '班级共创相册保留审核与权限边界，所有作品统一进入分享导出中心。' },
   inbox: { eyebrow: 'INBOX', title: '通知、候选与未来信。', description: '集中处理待确认影像、消息提醒和写给未来的信。' },
   explore: { eyebrow: 'MEMORY EXPLORER', title: '让回忆，拥有更多可能。', description: '从成长档案到校园身份，把影像变成作品、仪式与共同的纪念。' },
@@ -139,7 +146,8 @@ export default function App() {
   const { status: authStatus, user, logout } = useAuth()
   const [guestChosen, setGuestChosen] = useState(false)
   const isReal = authStatus === 'authenticated'
-  const mode = isReal ? 'real' : 'guest'
+  const isLocal = authStatus === 'local'
+  const mode = isReal ? 'synced' : isLocal ? 'local' : 'guest'
 
   const [page, setPage] = useState<Page>('today')
   const memoryStore = useMemories(mode)
@@ -178,14 +186,24 @@ export default function App() {
   const [formError, setFormError] = useState('')
   const [chatInput, setChatInput] = useState('')
   const [thinking, setThinking] = useState(false)
+  const [proxyRevision, setProxyRevision] = useState(0)
+  useEffect(() => {
+    const refresh = () => { setAiStatus(null); setProxyRevision(n => n + 1) }
+    window.addEventListener('liuji-proxy-change', refresh)
+    return () => window.removeEventListener('liuji-proxy-change', refresh)
+  }, [])
   const [aiStatus, setAiStatus] = useState<AiStatus | null>(null)
   const [chatHistory, setChatHistory] = useState<ChatTurn[]>([])
   const [messages, setMessages] = useState<ChatMessage[]>([
     { role: 'assistant', text: '你好，我是留迹。可以先问问我最近的记录、目标进度，或让我帮你梳理下一阶段的计划。' },
   ])
   const [assistantOpen, setAssistantOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
+  const [trainingConfirm, setTrainingConfirm] = useState<{ goalId: string; memoryId?: string; label?: string } | null>(null)
+  const activities = useActivities(mode)
+  const ignoredCandidates = useIgnoredCandidates()
   const [newMemory, setNewMemory] = useState({ src: '', title: '', note: '', location: '', mood: '充实', tag: '学习记录' })
-  const [newGoal, setNewGoal] = useState({ title: '', category: '学习成长', deadline: '', next: '' })
+  const [newGoal, setNewGoal] = useState<{ title: string; category: string; deadline: string; next: string; kind: GoalKind; target: number }>({ title: '', category: '学习成长', deadline: '', next: '', kind: 'manual', target: 2 })
   const pendingFileRef = useRef<File | null>(null)
 
   useEffect(() => {
@@ -199,7 +217,7 @@ export default function App() {
     let alive = true
     checkAiStatus().then((status) => { if (alive) setAiStatus(status) })
     return () => { alive = false }
-  }, [])
+  }, [proxyRevision])
 
   // 免费本地提醒：页面打开时每分钟检查一次是否到当天提醒时间
   useEffect(() => {
@@ -209,6 +227,7 @@ export default function App() {
     return () => window.clearInterval(timer)
   }, [memories.length])
 
+  const days = recentCounts(memories)
   const sortedMemories = useMemo(() => [...memories].sort((a, b) => b.date.localeCompare(a.date)), [memories])
   const filteredMemories = useMemo(() => {
     const keyword = query.trim().toLowerCase()
@@ -219,8 +238,12 @@ export default function App() {
     })
   }, [sortedMemories, query, filter])
 
-  const completedGoals = goals.filter((goal) => goal.progress >= 100).length
-  const averageProgress = goals.length ? Math.round(goals.reduce((sum, goal) => sum + goal.progress, 0) / goals.length) : 0
+  const goalViews = useMemo(() => goals.map((goal) => goalView(goal, activities.items)), [goals, activities.items])
+  const completedGoals = goalViews.filter((view) => view.progress >= 100).length
+  const averageProgress = goalViews.length ? Math.round(goalViews.reduce((sum, view) => sum + view.progress, 0) / goalViews.length) : 0
+  const weeklyTrainingGoal = goals.find((goal) => goal.kind === 'weekly_count')
+  const pending = pendingCandidates(memories, ignoredCandidates)
+  const showDemoCandidates = !isReal && !isLocal
   const tags = ['全部', ...Array.from(new Set(memories.map((memory) => memory.tag)))]
 
   function navigate(next: Page) {
@@ -255,10 +278,11 @@ export default function App() {
   }
 
   async function importCampusMemory(input: Omit<Memory, 'id'>) {
+    if (isReal || !input.demoCandidateId || memories.some(m => m.demoCandidateId === input.demoCandidateId)) return false
     try {
       await createMemory({
-        file: pendingFileRef.current,
         fields: {
+          demoCandidateId: input.demoCandidateId,
           src: input.src,
           date: input.date,
           title: input.title,
@@ -271,8 +295,10 @@ export default function App() {
         },
       })
       setToast('这条校园影像已收进相册')
+      return true
     } catch (e) {
       setToast(e instanceof ApiClientError ? e.message : '导入失败，请稍后再试')
+      return false
     }
   }
 
@@ -304,7 +330,7 @@ export default function App() {
       if (e instanceof ApiClientError && (e.status === 409 || e.code === 'VERSION_CONFLICT')) {
         setFormError('数据已被其他操作更新，已为你刷新，请重新提交')
       } else {
-        setFormError(e instanceof ApiClientError ? e.message : '保存失败，请稍后再试')
+        setFormError(e instanceof Error && e.message ? `保存失败：${e.message}` : '保存失败，请稍后再试')
       }
     }
   }
@@ -313,6 +339,10 @@ export default function App() {
     event.preventDefault()
     setFormError('')
     if (!newGoal.title.trim()) return
+    if (newGoal.kind === 'weekly_count' && (!Number.isInteger(newGoal.target) || newGoal.target < 1)) {
+      setFormError('计次目标需要填写大于 0 的每周次数')
+      return
+    }
     const colors = ['#d97b55', '#6f927c', '#7b87a5']
     try {
       await createGoal({
@@ -322,24 +352,60 @@ export default function App() {
         progress: 0,
         next: newGoal.next.trim() || '写下第一个可以立即开始的小步骤',
         color: colors[goals.length % colors.length],
+        kind: newGoal.kind,
+        target: newGoal.kind === 'weekly_count' ? newGoal.target : undefined,
+        activityLabel: newGoal.kind === 'weekly_count' ? newGoal.category : undefined,
       })
-      setNewGoal({ title: '', category: '学习成长', deadline: '', next: '' })
+      setNewGoal({ title: '', category: '学习成长', deadline: '', next: '', kind: 'manual', target: 2 })
       setModal(null)
-      setToast('新目标已放进你的成长时间轴')
+      setToast(newGoal.kind === 'weekly_count' ? '计次目标已创建，进度将由已确认活动重算' : '新目标已放进你的成长时间轴')
     } catch (e) {
       setFormError(e instanceof ApiClientError ? e.message : '保存失败，请稍后再试')
     }
   }
 
+  /** 手动目标仍可推进百分比；计次目标必须先确认一次活动，不能直接加百分比。 */
   async function advanceGoal(id: string) {
     const target = goals.find((g) => g.id === id)
     if (!target) return
+    if (target.kind === 'weekly_count') {
+      setTrainingConfirm({ goalId: target.id, label: target.activityLabel || '运动' })
+      return
+    }
     try {
       await updateGoal(id, { progress: Math.min(100, target.progress + 10) })
-      setToast('又向前推进了一点，继续保持')
+      setToast('手动目标已推进 10%（计次目标请用活动记录）')
     } catch (e) {
       setToast(e instanceof ApiClientError ? e.message : '更新失败，请刷新后重试')
     }
+  }
+
+  /** 本人确认后才写入活动；进度由活动记录重算，失败时不显示成功。 */
+  function confirmTraining() {
+    if (!trainingConfirm) return
+    const goal = goals.find((g) => g.id === trainingConfirm.goalId)
+    const label = trainingConfirm.label || goal?.activityLabel || '运动'
+    const memory = trainingConfirm.memoryId ? memories.find((item) => item.id === trainingConfirm.memoryId) : undefined
+    const before = goal ? goalView(goal, activities.items).count ?? 0 : 0
+    const ok = activities.addActivity({
+      // 照片补记按「目标 + 日期 + 地点」归并：同一次训练的多张照片只计一次
+      activityId: memory
+        ? `photo-${trainingConfirm.goalId}-${memory.date}-${memory.location || '未填写'}`
+        : `training-${Date.now()}-${newId()}`,
+      goalId: trainingConfirm.goalId,
+      kind: 'training',
+      label: memory ? `${memory.location || label} · ${label}` : label,
+      occurredAt: memory ? new Date(`${memory.date}T12:00:00`).toISOString() : new Date().toISOString(),
+      source: memory ? 'memory' : 'manual',
+      sourceMemoryId: memory?.id,
+    })
+    setTrainingConfirm(null)
+    if (!ok) {
+      setToast('未能保存这次活动：同一天同一地点已计过次，或浏览器存储不可用')
+      return
+    }
+    const after = before + 1
+    setToast(goal?.target ? `已记录一次${label}：本周 ${Math.min(after, goal.target)}/${goal.target} 次（实际 ${after} 次）` : `已记录一次${label}`)
   }
 
   function openMemoryEditor(memory: Memory) {
@@ -479,6 +545,14 @@ export default function App() {
     if (!text || thinking) return
     setMessages((items) => [...items, { role: 'user', text }])
     setChatInput('')
+    if (!aiStatus?.configured) {
+      const recent = sortedMemories.slice(0, 3).map(m => m.date + ' ' + m.title)
+      const next = goals.filter(g => g.progress < 100).slice(0, 3).map(g => g.title + '：' + (g.next || '待补充下一步'))
+      const summary = text.includes('下周') ? next : recent
+      const tip = /下周|回顾|状态/.test(text) ? (summary.join('\n') || '还没有相关记录。') : '请在「我的」检查 AI 服务。'
+      setMessages(items => [...items, { role:'assistant', text:'本地资料摘录（未调用 AI）\n' + tip }])
+      return
+    }
     setThinking(true)
 
     // 会话历史只保留本人这一轮对话，系统提示词每次按最新档案重建
@@ -558,21 +632,25 @@ export default function App() {
           <div className="privacy-note">
             <ShieldCheck size={18} />
             {isReal ? (
-              <span>云端已同步<small>数据保存在后端数据库</small></span>
+              <span>演示服务已同步<small>数据保存在本机演示后端</small></span>
+            ) : isLocal ? (
+              <span>本机账号数据<small>只保存在当前浏览器，按账号隔离</small></span>
             ) : (
               <span>本地演示数据<small>只保存在当前浏览器</small></span>
             )}
           </div>
           <div className="profile-card">
-            <div className="avatar">{isReal ? (user?.displayName.slice(0, 1) || '我') : '林'}</div>
+            <div className="avatar">{isReal || isLocal ? (user?.displayName.slice(0, 1) || '我') : '林'}</div>
             <div>
-              <strong>{isReal ? user?.displayName : '访客体验'}</strong>
+              <strong>{isReal || isLocal ? user?.displayName : '访客体验'}</strong>
               <small>
                 {isReal
                   ? user?.role === 'school_admin'
                     ? '校方管理员账号'
                     : '已登录账号'
-                  : '软件工程 · 2025 级'}
+                  : isLocal
+                    ? '本机账号 · 仅本浏览器'
+                    : '软件工程 · 2025 级'}
               </small>
             </div>
             <ChevronRight size={16} />
@@ -580,29 +658,33 @@ export default function App() {
           <button
             className="account-switch"
             onClick={() => {
-              if (isReal) {
+              if (isReal || isLocal) {
                 void logout()
+                setGuestChosen(false)
               } else {
                 setGuestChosen(false)
               }
             }}
           >
             <LogOut size={15} />
-            {isReal ? '退出登录' : '切换账号'}
+            {isReal ? '退出登录' : isLocal ? '退出本机账号' : '切换账号'}
           </button>
         </div>
       </aside>
 
       <header className="mobile-header">
         <button className="brand" onClick={() => navigate('today')}><span className="brand-mark"><Aperture size={22} /></span><strong>留迹</strong></button>
-        <button className="mobile-add" onClick={openMemoryModal}><Plus size={20} /></button>
+        <div className="mobile-head-actions">
+          <button className="mobile-more" onClick={() => setMoreOpen(true)} aria-label="打开全部功能"><Menu size={19} /></button>
+          <button className="mobile-add" onClick={openMemoryModal} aria-label="记录今天"><Plus size={20} /></button>
+        </div>
       </header>
 
       <main className="main-content">
         <div className="topbar">
           <div className="semester">
             <span className="live-dot" />
-            2026 秋季学期 · {isReal ? '云端真实档案' : '访客演示档案'}
+            个人档案 · {isReal ? '服务端账号档案（演示后端）' : isLocal ? '本机账号档案' : '访客演示档案'}
           </div>
           <button className="archive-button" onClick={exportArchive}><Download size={16} />导出成长档案</button>
         </div>
@@ -655,25 +737,57 @@ export default function App() {
 
         {page === 'today' && (
           <div className="page-enter">
+            <section className="home-candidate paper-card">
+              {showDemoCandidates && pending[0] ? (
+                <div className="home-candidate-media"><img src={pending[0].src} alt={pending[0].title} /></div>
+              ) : (
+                <div className="home-candidate-media empty"><ShieldCheck size={24} /></div>
+              )}
+              <div className="home-candidate-copy">
+                <span className="section-kicker">AUTHORIZED CAMPUS MEMORY</span>
+                <h2>
+                  {isReal
+                    ? '查看本人待确认的校园影像'
+                    : isLocal
+                      ? '本机账号还没有候选影像'
+                      : pending.length ? `有 ${pending.length} 张照片等你确认` : '待确认的校园影像已处理完'}
+                </h2>
+                <p>
+                  {isReal
+                    ? '真实账号的候选影像来自账号授权，请在收件箱逐张确认或忽略。'
+                    : isLocal
+                      ? '本机账号不读取演示候选；接入校园设备或改用服务端账号后，候选照片会出现在这里。'
+                      : pending[0]
+                        ? <>最新一张来自 <strong>{pending[0].device}</strong>，{formatDate(pending[0].date)} {pending[0].time} 拍摄于{pending[0].location}。确认后才进入相册，可再补随记。</>
+                        : '收藏或忽略后会实时更新，刷新页面仍保持一致。'}
+                </p>
+                <span className="home-candidate-source">
+                  {isReal ? '来源：账号授权' : isLocal ? '来源：未接入' : '来源：模拟设备（演示数据）'}
+                  {showDemoCandidates && pending.length ? ` · 待确认 ${pending.length} 张` : ''}
+                </span>
+              </div>
+              <button className="secondary-button" onClick={() => navigate(isLocal ? 'explore' : 'inbox')}>{isLocal ? '查看影像接入' : '进入待确认'}<ArrowRight size={15} /></button>
+            </section>
+
             <section className="stats-row">
               <article><span className="stat-icon peach"><Images size={19} /></span><div><strong>{memories.length}</strong><span>珍藏瞬间</span></div><small>持续累积中</small></article>
-              <article><span className="stat-icon green"><Flag size={19} /></span><div><strong>{goals.length}</strong><span>进行中的目标</span></div><small>{completedGoals} 个已完成</small></article>
+              <article><span className="stat-icon green"><Flag size={19} /></span><div><strong>{goals.length - completedGoals}</strong><span>进行中的目标</span></div><small>{completedGoals} 个已完成</small></article>
               <article><span className="stat-icon blue"><TrendingUp size={19} /></span><div><strong>{averageProgress}%</strong><span>平均目标进度</span></div><small>每一点都算数</small></article>
             </section>
 
-            <TodayCheckIn />
-
-            <section className="campus-vision-strip paper-card">
-              <div><span className="section-kicker">AUTHORIZED CAMPUS MEMORY</span><h2>让校园设备留下的，不只是通行记录。</h2><p>授权影像共享给本人，经确认后进入相册与地图，成为可以长期保存的大学经历。</p></div>
-              <div className="campus-vision-steps"><span><Camera size={17} />校园授权影像</span><ChevronRight size={15} /><span><ShieldCheck size={17} />本人确认</span><ChevronRight size={15} /><span><MapPin size={17} />地图与成长档案</span></div>
-              <button className="secondary-button" onClick={() => navigate('explore')}>查看影像接入<ArrowRight size={15} /></button>
-            </section>
+            <TodayCheckIn
+              activities={activities.items}
+              weeklyGoal={weeklyTrainingGoal}
+              onAdd={activities.addActivity}
+              onRemove={activities.removeActivity}
+              notify={setToast}
+            />
 
             <section className="today-grid">
               <article className="capture-card">
-                <img src={sortedMemories[0]?.src || '/images/study.jpg'} alt="最近的校园记录" />
+                <img src={sortedMemories[0]?.src || demoImage('/images/study.jpg')} alt="最近的校园记录" />
                 <div className="capture-overlay" />
-                <div className="capture-top"><span><Camera size={15} />今日留迹</span><span>{formatDate(sortedMemories[0]?.date || '2026-12-10')}</span></div>
+                <div className="capture-top"><span><Camera size={15} />今日留迹</span><span>{formatDate(sortedMemories[0]?.date || localDay())}</span></div>
                 <div className="capture-content">
                   <span className="handwritten">A day worth remembering</span>
                   <h2>{sortedMemories[0]?.title || '写下今天的第一个故事'}</h2>
@@ -683,19 +797,19 @@ export default function App() {
               </article>
 
               <article className="week-card paper-card">
-                <div className="card-title-row"><div><span className="section-kicker">THIS WEEK</span><h3>这一周的节奏</h3></div><span className="soft-badge">本地回顾</span></div>
-                <p className="muted-copy">你在学习、项目和生活之间，慢慢找到了自己的安排。</p>
+                <div className="card-title-row"><div><span className="section-kicker">THIS WEEK</span><h3>近 7 天记录</h3></div><span className="soft-badge">本地回顾</span></div>
+                <p className="muted-copy">近 7 天共记录 {days.reduce((sum, d) => sum + d.count, 0)} 段经历。</p>
                 <div className="week-chart">
                   <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={moodData} margin={{ top: 12, right: 0, left: 0, bottom: 0 }}>
+                    <AreaChart data={days} margin={{ top: 12, right: 0, left: 0, bottom: 0 }}>
                       <defs><linearGradient id="weekFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#829d88" stopOpacity={0.35} /><stop offset="100%" stopColor="#829d88" stopOpacity={0.02} /></linearGradient></defs>
                       <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: '#91988f', fontSize: 11 }} dy={8} />
                       <Tooltip contentStyle={{ borderRadius: 12, border: '1px solid #e7e4dc', fontSize: 12 }} cursor={{ stroke: '#c8d1c9' }} />
-                      <Area type="monotone" dataKey="value" stroke="#6f8f78" strokeWidth={2.5} fill="url(#weekFill)" />
+                      <Area type="monotone" name="记录数" dataKey="count" stroke="#6f8f78" strokeWidth={2.5} fill="url(#weekFill)" />
                     </AreaChart>
                   </ResponsiveContainer>
                 </div>
-                <div className="week-keywords"><span># 投入</span><span># 充实</span><span># 有节奏</span></div>
+                <div className="week-keywords"><span>按记录日期统计，每条计一次</span></div>
               </article>
             </section>
 
@@ -716,8 +830,8 @@ export default function App() {
               <article className="paper-card comparison-card">
                 <div className="card-title-row"><div><span className="section-kicker">THEN & NOW</span><h3>成长对照</h3></div><BookOpen size={20} /></div>
                 <div className="comparison-images">
-                  <div><img src="/images/study.jpg" alt="开始时的学习记录" /><span>那时的我</span></div>
-                  <div><img src={sortedMemories[0]?.src || '/images/project.jpg'} alt="现在的项目记录" /><span>现在的我</span></div>
+                  <div><img src={demoImage('/images/study.jpg')} alt="开始时的学习记录" /><span>那时的我</span></div>
+                  <div><img src={sortedMemories[0]?.src || demoImage('/images/project.jpg')} alt="现在的项目记录" /><span>现在的我</span></div>
                 </div>
                 <p>从一起拆解难题，到亲手做出第一版。<strong>变化不在一瞬间，而一直被记录着。</strong></p>
               </article>
@@ -735,7 +849,7 @@ export default function App() {
               <div className="memory-grid">
                 {filteredMemories.map((memory, index) => (
                   <button className={`memory-card ${index % 3 === 0 ? 'memory-tall' : ''}`} key={memory.id} onClick={() => setSelectedMemory(memory)}>
-                    <div className="memory-image"><img src={memory.src} alt={memory.title} /><span className="mood-chip">{memory.mood}</span><span className="memory-number">NO.{String(memory.id).slice(-2).padStart(2, '0')}</span></div>
+                    <div className="memory-image"><img src={memory.src} alt={memory.title} /><span className="mood-chip">{memory.mood}</span><span className="memory-number">NO.{String(index + 1).padStart(2, '0')}</span></div>
                     <div className="memory-copy"><div className="memory-meta"><CalendarDays size={14} />{formatDate(memory.date)}<span>·</span><MapPin size={14} />{memory.location}</div><h3>{memory.title}</h3><p>{memory.note}</p><div className="memory-card-labels"><span className="tag-label"># {memory.tag}</span>{memory.source === '校园授权设备' && <span className="source-label"><Camera size={11} />校园授权影像</span>}</div></div>
                   </button>
                 ))}
@@ -755,15 +869,16 @@ export default function App() {
               <button className="primary-button" onClick={() => setModal('goal')}><Plus size={18} />新建目标</button>
             </div>
             <div className="goal-grid">
-              {goals.map((goal, index) => (
+              {goalViews.map(({ goal, progress, counted, count, target }, index) => (
                 <article className="goal-card paper-card" key={goal.id}>
                   <div className="goal-card-top"><span className="goal-index">0{index + 1}</span><span className="goal-category" style={{ color: goal.color, background: `${goal.color}16` }}>{goal.category}</span></div>
                   <h3>{goal.title}</h3>
                   <div className="goal-deadline"><Flag size={15} />目标时间 · {goal.deadline}</div>
-                  <div className="goal-progress-label"><span>当前进度</span><strong>{goal.progress}%</strong></div>
-                  <div className="goal-progress"><span style={{ width: `${goal.progress}%`, background: goal.color }} /></div>
+                  <div className="goal-progress-label"><span>{counted ? `本周${goal.activityLabel || '活动'}` : '当前进度'}</span><strong>{counted ? `${count}/${target} 次` : `${progress}%`}</strong></div>
+                  <div className="goal-progress"><span style={{ width: `${progress}%`, background: goal.color }} /></div>
+                  <p className="goal-kind-note">{counted ? '按本周已确认活动去重计次；超额仍显示实际次数，进度封顶 100%。' : '手动目标，按本人判断推进百分比。'}</p>
                   <div className="next-step"><span>下一步</span><p>{goal.next}</p></div>
-                  <button className="goal-action" onClick={() => advanceGoal(goal.id)} disabled={goal.progress >= 100}>{goal.progress >= 100 ? <><Check size={17} />目标已完成</> : <>记录一次推进<ArrowRight size={16} /></>}</button>
+                  <button className="goal-action" onClick={() => advanceGoal(goal.id)} disabled={!counted && progress >= 100}>{!counted && progress >= 100 ? <><Check size={17} />目标已完成</> : counted ? <>记录一次{goal.activityLabel || '活动'}<ArrowRight size={16} /></> : <>手动推进 +10%<ArrowRight size={16} /></>}</button>
                   <div className="goal-card-actions">
                     <button className="goal-edit" onClick={() => openGoalEditor(goal)}>编辑目标</button>
                     <button className="goal-delete" onClick={() => requestDelete('goal', goal.id)}>删除目标</button>
@@ -774,13 +889,14 @@ export default function App() {
           </section>
         )}
 
-        {page === 'review' && <ReviewPage memories={sortedMemories} goals={goals} onExport={exportArchive} aiConfigured={Boolean(aiStatus?.configured)} aiLabel={aiStatus?.configured ? `${aiStatus.textModel || '大模型'} 已接入` : 'AI 未配置'} />}
+        {page === 'review' && <ReviewPage memories={sortedMemories} goals={goals} activities={activities.items} onRemoveActivity={activities.removeActivity} notify={setToast} onExport={exportArchive} aiConfigured={Boolean(aiStatus?.configured)} aiLabel={aiStatus?.configured ? `${aiStatus.textModel || '大模型'} 已接入` : 'AI 未配置'} />}
 
         {page === 'cocreate' && <ClassCoCreatePage memories={sortedMemories} onExport={exportArchive} notify={setToast} />}
 
-        {page === 'inbox' && <InboxPage isGuest={!isReal} onMemoryChanged={reloadMemories} />}
+        {page === 'inbox' && (isReal ? <InboxPage isGuest={false} onMemoryChanged={reloadMemories} /> :
+          <CampusSources memories={memories} onImportMemory={importCampusMemory} notify={setToast} />)}
         {page === 'explore' && <ExplorePage mode={mode} memories={sortedMemories} onImportMemory={importCampusMemory} onAddMemory={openMemoryAt} notify={setToast} />}
-        {page === 'profile' && <ProfilePage memories={memories} goals={goals} onExport={exportArchive} notify={setToast} />}
+        {page === 'profile' && <ProfilePage memories={memories} goals={goals} onExport={exportArchive} notify={setToast} onSwitchAccount={() => { void logout(); setGuestChosen(false) }} />}
 
         <footer className="app-footer"><span>留迹 LIUJI · 让每一段成长有迹可循</span><span>校园影像授权共享交互 Demo · 实际设备与云端能力以接入状态为准</span></footer>
       </main>
@@ -797,7 +913,7 @@ export default function App() {
         aiLabel={aiStatus?.configured ? `${aiStatus.textModel || '大模型'} 已接入` : 'AI 未配置'}
       />
 
-      <nav className="mobile-nav" aria-label="移动端导航">{navItems.map((item) => { const Icon = item.icon; return <button key={item.id} className={page === item.id ? 'active' : ''} onClick={() => navigate(item.id)}><Icon size={20} /><span>{item.label}</span></button> })}</nav>
+      <nav className="mobile-nav" aria-label="移动端导航">{mobileNav.map((item) => { const Icon = item.icon; return <button key={item.id} className={page === item.id ? 'active' : ''} onClick={() => { if (item.id === 'assistant') setAssistantOpen(true); else navigate(item.id) }}><Icon size={20} /><span>{item.label}</span></button> })}</nav>
 
       {modal === 'memory' && (
         <Modal title="收藏一个新的瞬间" subtitle="不需要特别，真实发生过的日常就值得留下。" onClose={() => setModal(null)}>
@@ -827,8 +943,21 @@ export default function App() {
 
       {modal === 'goal' && (
         <Modal title="设定一个成长目标" subtitle="先写得具体一点，再从一个很小的步骤开始。" onClose={() => setModal(null)}>
-          <form className="record-form" onSubmit={submitGoal}><div className="form-grid"><label className="field full"><span>目标名称 *</span><input required value={newGoal.title} onChange={(event) => setNewGoal((value) => ({ ...value, title: event.target.value }))} placeholder="例如：完成第一次公开汇报" /></label><label className="field"><span>目标类型</span><select value={newGoal.category} onChange={(event) => setNewGoal((value) => ({ ...value, category: event.target.value }))}><option>学习成长</option><option>项目实践</option><option>运动健康</option><option>生涯探索</option></select></label><label className="field"><span>希望完成的时间</span><input value={newGoal.deadline} onChange={(event) => setNewGoal((value) => ({ ...value, deadline: event.target.value }))} placeholder="例如：1 月 20 日" /></label><label className="field full"><span>第一步做什么</span><textarea rows={4} value={newGoal.next} onChange={(event) => setNewGoal((value) => ({ ...value, next: event.target.value }))} placeholder="写一个可以立即开始的行动…" /></label></div>{formError && <p className="form-error">{formError}</p>}
-<button className="primary-button form-submit" type="submit" disabled={!newGoal.title.trim() || goalSubmitting}>{goalSubmitting ? <Loader2 size={18} className="spin" /> : <Flag size={18} />}开始这个目标</button></form>
+          <form className="record-form" onSubmit={submitGoal}>
+            <div className="form-grid">
+              <label className="field full"><span>目标名称 *</span><input required value={newGoal.title} onChange={(event) => setNewGoal((value) => ({ ...value, title: event.target.value }))} placeholder="例如：完成第一次公开汇报" /></label>
+              <label className="field"><span>目标类型</span><select value={newGoal.category} onChange={(event) => setNewGoal((value) => ({ ...value, category: event.target.value }))}><option>学习成长</option><option>项目实践</option><option>运动健康</option><option>生涯探索</option></select></label>
+              <label className="field"><span>记录方式</span><select value={newGoal.kind} onChange={(event) => setNewGoal((value) => ({ ...value, kind: event.target.value as GoalKind }))}><option value="manual">手动推进百分比</option><option value="weekly_count">每周按次数</option></select></label>
+              <label className="field"><span>希望完成的时间</span><input value={newGoal.deadline} onChange={(event) => setNewGoal((value) => ({ ...value, deadline: event.target.value }))} placeholder="例如：1 月 20 日" /></label>
+              {newGoal.kind === 'weekly_count' && (
+                <label className="field"><span>每周目标次数（次/周）</span><input type="number" min={1} max={14} step={1} value={newGoal.target} onChange={(event) => setNewGoal((value) => ({ ...value, target: Number(event.target.value) }))} /></label>
+              )}
+              <label className="field full"><span>第一步做什么</span><textarea rows={4} value={newGoal.next} onChange={(event) => setNewGoal((value) => ({ ...value, next: event.target.value }))} placeholder="写一个可以立即开始的行动…" /></label>
+            </div>
+            <p className="form-hint">{newGoal.kind === 'weekly_count' ? '计次目标由「今日打卡」「照片补记」等已确认活动重算进度，不能直接加百分比。' : '手动目标由你判断进度，适合难以计数的学习或项目任务。'}</p>
+            {formError && <p className="form-error">{formError}</p>}
+            <button className="primary-button form-submit" type="submit" disabled={!newGoal.title.trim() || goalSubmitting}>{goalSubmitting ? <Loader2 size={18} className="spin" /> : <Flag size={18} />}开始这个目标</button>
+          </form>
         </Modal>
       )}
 
@@ -837,13 +966,16 @@ export default function App() {
           <div className="memory-detail"><img src={selectedMemory.src} alt={selectedMemory.title} /><div className="detail-note"><span className="tag-label"># {selectedMemory.tag}</span><p>{selectedMemory.note}</p><div className="detail-mood">当时的心情 <strong>{selectedMemory.mood}</strong></div><div className="detail-actions">
               <button className="secondary-button" onClick={() => openMemoryEditor(selectedMemory)}>编辑这条记忆</button>
               <button className="secondary-button" onClick={() => { setSelectedMemory(null); setAssistantOpen(true) }}><Sparkles size={17} />和留迹聊聊这段经历</button>
+              {selectedMemory.tag === '运动健康' && weeklyTrainingGoal && (
+                <button className="secondary-button" onClick={() => { const id = selectedMemory.id; setSelectedMemory(null); setTrainingConfirm({ goalId: weeklyTrainingGoal.id, memoryId: id, label: weeklyTrainingGoal.activityLabel || '运动' }) }}>把这天记为一次{weeklyTrainingGoal.activityLabel || '运动'}</button>
+              )}
               <button className="danger-button" onClick={() => requestDelete('memory', selectedMemory.id)}>删除这条记忆</button>
             </div></div></div>
         </Modal>
       )}
 
       {editingMemory && (
-        <Modal title="编辑这条记忆" subtitle="保存后会立即同步到后端" onClose={() => setEditingMemory(null)}>
+        <Modal title="编辑这条记忆" subtitle={isReal ? '保存后会立即同步到后端' : '仅保存在当前浏览器'} onClose={() => setEditingMemory(null)}>
           <form className="record-form" onSubmit={saveMemoryEditor}>
             <div className="form-grid">
               <label className="field full"><span>标题 *</span><input value={memoryDraft.title} onChange={(e) => setMemoryDraft((v) => ({ ...v, title: e.target.value }))} /></label>
@@ -868,7 +1000,11 @@ export default function App() {
               <label className="field"><span>截止时间</span><input value={goalDraft.deadline} onChange={(e) => setGoalDraft((v) => ({ ...v, deadline: e.target.value }))} /></label>
               <label className="field full"><span>下一步</span><input value={goalDraft.next} onChange={(e) => setGoalDraft((v) => ({ ...v, next: e.target.value }))} /></label>
               <label className="field"><span>标记颜色</span><input type="color" value={goalDraft.color || '#365d4b'} onChange={(e) => setGoalDraft((v) => ({ ...v, color: e.target.value }))} /></label>
-              <label className="field full"><span>当前进度 {goalDraft.progress}%</span><input type="range" min={0} max={100} step={1} value={goalDraft.progress} onChange={(e) => setGoalDraft((v) => ({ ...v, progress: Number(e.target.value) }))} /></label>
+              {editingGoal.kind === 'weekly_count' ? (
+                <p className="form-hint full">这是计次目标，进度由已确认活动重算，不在这里手动改百分比。</p>
+              ) : (
+                <label className="field full"><span>当前进度 {goalDraft.progress}%</span><input type="range" min={0} max={100} step={1} value={goalDraft.progress} onChange={(e) => setGoalDraft((v) => ({ ...v, progress: Number(e.target.value) }))} /></label>
+              )}
             </div>
             {formError && <p className="form-error">{formError}</p>}
             <button className="primary-button form-submit" type="submit">保存修改</button>
@@ -888,6 +1024,46 @@ export default function App() {
               <button className="secondary-button" onClick={() => setConfirmDelete(null)}>取消</button>
               <button className="danger-button" onClick={() => void confirmDeleteNow()}>确认删除</button>
             </div>
+          </div>
+        </Modal>
+      )}
+
+      {trainingConfirm && (() => {
+        const goal = goals.find((item) => item.id === trainingConfirm.goalId)
+        const view = goal ? goalView(goal, activities.items) : null
+        const before = view?.count ?? 0
+        const target = goal?.target ?? 0
+        const beforeProgress = view?.progress ?? 0
+        return (
+          <Modal title="确认记录一次活动" subtitle="确认前不会修改目标进度；取消不产生任何写入。" onClose={() => setTrainingConfirm(null)}>
+            <div className="confirm-delete">
+              <dl className="proposal-table">
+                <div><dt>目标</dt><dd>{goal?.title || '未命名目标'}</dd></div>
+                <div><dt>来源</dt><dd>{trainingConfirm.memoryId ? '本人已收藏的照片记录' : '本人手动记录'}</dd></div>
+                <div><dt>本周次数</dt><dd>{before}/{target} → {before + 1}/{target}</dd></div>
+                <div><dt>目标进度</dt><dd>{beforeProgress}% → {target > 0 ? Math.min(100, Math.round((100 * (before + 1)) / target)) : 0}%</dd></div>
+              </dl>
+              <p className="form-hint">同一次训练只计一次；超出目标仍显示实际次数。</p>
+              <div className="confirm-actions">
+                <button className="secondary-button" onClick={() => setTrainingConfirm(null)}>取消</button>
+                <button className="primary-button" onClick={confirmTraining}><Check size={17} />确认记录</button>
+              </div>
+            </div>
+          </Modal>
+        )
+      })()}
+
+      {moreOpen && (
+        <Modal title="全部功能" subtitle="高频入口在底栏，其余模块收在这里。" onClose={() => setMoreOpen(false)}>
+          <div className="more-nav-grid">
+            {secondaryItems.map((item) => {
+              const Icon = item.icon
+              return (
+                <button key={item.id} onClick={() => { setMoreOpen(false); navigate(item.id) }}>
+                  <Icon size={19} /><span>{item.label}</span><small>{item.sub}</small>
+                </button>
+              )
+            })}
           </div>
         </Modal>
       )}
