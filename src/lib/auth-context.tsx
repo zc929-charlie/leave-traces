@@ -1,6 +1,22 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { client, clearTokens, onUnauthorized, setTokens } from './api-client';
+import {
+  LOCAL_SCOPE_PREFIX,
+  clearLocalSession,
+  loginLocalAccount,
+  readLocalSession,
+  registerLocalAccount,
+  startLocalSession,
+  type LocalAccount,
+} from './local-account';
+import { setStorageScope } from './storage-scope';
+import { pullState, startStateSync, stopStateSync } from './state-sync';
+
+/** 服务端账号的本地缓存作用域：按用户隔离，登录后与 /state 同步 */
+export function remoteScope(userId: string) {
+  return `remote-${userId}`;
+}
 
 export interface AuthUser {
   id: string;
@@ -12,15 +28,30 @@ export interface AuthUser {
   classId: string | null;
 }
 
-type AuthStatus = 'loading' | 'authenticated' | 'guest';
+/** guest：访客试用；local：只存当前浏览器的本机账号；authenticated：服务端账号。 */
+type AuthStatus = 'loading' | 'authenticated' | 'guest' | 'local';
 
 interface AuthContextValue {
   status: AuthStatus;
   user: AuthUser | null;
   login: (phone: string, password: string) => Promise<void>;
   register: (phone: string, password: string, displayName: string) => Promise<void>;
+  loginLocal: (phone: string, password: string) => Promise<void>;
+  registerLocal: (phone: string, password: string, displayName: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
+}
+
+function localToUser(account: LocalAccount): AuthUser {
+  return {
+    id: account.id,
+    phone: account.phone,
+    displayName: account.displayName,
+    major: '本机账号',
+    bio: '',
+    role: 'member',
+    classId: null,
+  };
 }
 
 const AUTH_KEY = 'liuji-auth';
@@ -28,10 +59,18 @@ const AUTH_KEY = 'liuji-auth';
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 function persist(access: string, refresh: string) {
-  localStorage.setItem(AUTH_KEY, JSON.stringify({ access, refresh }));
+  try {
+    localStorage.setItem(AUTH_KEY, JSON.stringify({ access, refresh }));
+  } catch {
+    // 存储不可用时仅当前会话有效
+  }
 }
 function dropPersist() {
-  localStorage.removeItem(AUTH_KEY);
+  try {
+    localStorage.removeItem(AUTH_KEY);
+  } catch {
+    // 忽略存储异常
+  }
 }
 function readPersistedRefresh(): string | null {
   try {
@@ -62,21 +101,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     onUnauthorized(() => {
       clearTokens();
       dropPersist();
+      stopStateSync();
+      setStorageScope('guest');
       setUser(null);
       setStatus('guest');
     });
   }, []);
 
-  // 启动时恢复登录态
+  // 启动时恢复登录态：先试服务端会话，再试本机账号，最后进入访客
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const raw = localStorage.getItem(AUTH_KEY);
+      let raw: string | null = null;
+      try {
+        raw = localStorage.getItem(AUTH_KEY);
+      } catch {
+        raw = null;
+      }
       if (raw) {
         try {
           const tokens = JSON.parse(raw) as { access: string; refresh: string };
           setTokens(tokens.access, tokens.refresh);
           const me = await client.get<AuthUser>('/auth/me');
+          setStorageScope(remoteScope(me.id));
+          startStateSync();
+          await pullState();
           if (!cancelled) {
             setUser(me);
             setStatus('authenticated');
@@ -87,6 +136,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           dropPersist();
         }
       }
+      const local = readLocalSession();
+      if (local) {
+        setStorageScope(`${LOCAL_SCOPE_PREFIX}${local.id}`);
+        if (!cancelled) {
+          setUser(localToUser(local));
+          setStatus('local');
+        }
+        return;
+      }
+      setStorageScope('guest');
       if (!cancelled) setStatus('guest');
     })();
     return () => {
@@ -94,11 +153,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const login = useCallback(async (phone: string, password: string) => {
-    const data = await client.post<AuthResponse>('/auth/login', { phone, password });
-    setUser(applyAuthResponse(data));
+  const enterRemote = useCallback(async (data: AuthResponse) => {
+    const me = applyAuthResponse(data);
+    setStorageScope(remoteScope(me.id));
+    startStateSync();
+    await pullState();
+    setUser(me);
     setStatus('authenticated');
   }, []);
+
+  const login = useCallback(
+    async (phone: string, password: string) => {
+      const data = await client.post<AuthResponse>('/auth/login', { phone, password });
+      await enterRemote(data);
+    },
+    [enterRemote],
+  );
 
   const register = useCallback(
     async (phone: string, password: string, displayName: string) => {
@@ -107,11 +177,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         password,
         displayName,
       });
-      setUser(applyAuthResponse(data));
-      setStatus('authenticated');
+      await enterRemote(data);
     },
-    [],
+    [enterRemote],
   );
+
+  const loginLocal = useCallback(async (phone: string, password: string) => {
+    const account = await loginLocalAccount(phone, password);
+    startLocalSession(account);
+    setUser(localToUser(account));
+    setStatus('local');
+  }, []);
+
+  const registerLocal = useCallback(async (phone: string, password: string, displayName: string) => {
+    const account = await registerLocalAccount({ phone, password, displayName });
+    setUser(localToUser(account));
+    setStatus('local');
+  }, []);
 
   const logout = useCallback(async () => {
     const refresh = readPersistedRefresh();
@@ -122,6 +204,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     clearTokens();
     dropPersist();
+    stopStateSync();
+    clearLocalSession();
+    setStorageScope('guest');
     setUser(null);
     setStatus('guest');
   }, []);
@@ -132,7 +217,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ status, user, login, register, logout, refreshUser }}>
+    <AuthContext.Provider value={{ status, user, login, register, loginLocal, registerLocal, logout, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );

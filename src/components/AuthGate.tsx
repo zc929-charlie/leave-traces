@@ -3,14 +3,16 @@ import type { FormEvent } from 'react';
 import { Aperture, Loader2, ShieldCheck, UserRound } from 'lucide-react';
 import { useAuth } from '../lib/auth-context';
 import { ApiClientError } from '../lib/api-client';
+import { LocalAccountError } from '../lib/local-account';
 
 /**
  * AuthGate — 登录/注册界面。
- * 登录成功后由认证上下文自动切换；也可选择访客模式体验本地 Demo。
+ * 三条路径：服务端账号、只存当前浏览器的本机账号、访客试用（本地 Demo）。
  */
 export default function AuthGate({ onGuest }: { onGuest: () => void }) {
-  const { login, register } = useAuth();
+  const { login, register, loginLocal, registerLocal } = useAuth();
   const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [useLocal, setUseLocal] = useState(false);
   const [form, setForm] = useState({
     phone: '',
     password: '',
@@ -18,6 +20,7 @@ export default function AuthGate({ onGuest }: { onGuest: () => void }) {
     displayName: '',
   });
   const [error, setError] = useState('');
+  const [hint, setHint] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) =>
@@ -38,6 +41,7 @@ export default function AuthGate({ onGuest }: { onGuest: () => void }) {
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError('');
+    setHint('');
     const msg = validate();
     if (msg) {
       setError(msg);
@@ -45,13 +49,27 @@ export default function AuthGate({ onGuest }: { onGuest: () => void }) {
     }
     setSubmitting(true);
     try {
-      if (mode === 'login') {
+      if (useLocal) {
+        if (mode === 'login') await loginLocal(form.phone, form.password);
+        else await registerLocal(form.phone, form.password, form.displayName.trim());
+      } else if (mode === 'login') {
         await login(form.phone, form.password);
       } else {
         await register(form.phone, form.password, form.displayName.trim());
       }
     } catch (e) {
-      setError(e instanceof ApiClientError ? e.message : '操作失败，请稍后再试');
+      if (e instanceof LocalAccountError) {
+        setError(e.message);
+      } else if (e instanceof ApiClientError) {
+        setError(e.message);
+        if (e.status === 0 || e.status >= 500 || e.status === 404) {
+          setHint('后端暂未连通。可勾选下方「使用本机账号」，先在这台浏览器里完成注册与试用。');
+        }
+      } else {
+        // 未预期异常也要把原因显示出来，避免只看到「操作失败」无法排查
+        const detail = e instanceof Error && e.message ? e.message : '未知错误';
+        setError(`操作失败：${detail}`);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -69,14 +87,14 @@ export default function AuthGate({ onGuest }: { onGuest: () => void }) {
           <button
             type="button"
             className={mode === 'login' ? 'active' : ''}
-            onClick={() => { setMode('login'); setError(''); }}
+            onClick={() => { setMode('login'); setError(''); setHint(''); }}
           >
             <UserRound size={16} />登录
           </button>
           <button
             type="button"
             className={mode === 'register' ? 'active' : ''}
-            onClick={() => { setMode('register'); setError(''); }}
+            onClick={() => { setMode('register'); setError(''); setHint(''); }}
           >
             注册新账号
           </button>
@@ -127,11 +145,26 @@ export default function AuthGate({ onGuest }: { onGuest: () => void }) {
           )}
         </div>
 
+        <label className="auth-local-toggle">
+          <input
+            type="checkbox"
+            checked={useLocal}
+            onChange={(e) => { setUseLocal(e.target.checked); setError(''); setHint(''); }}
+          />
+          <span>
+            <strong>使用本机账号</strong>
+            <small>不需要后端，账号与数据只存在当前浏览器，可随时退出</small>
+          </span>
+        </label>
+
         {error && <p className="auth-error">{error}</p>}
+        {hint && <p className="auth-hint">{hint}</p>}
 
         <button className="primary-button auth-submit" type="submit" disabled={submitting}>
           {submitting ? <Loader2 size={18} className="spin" /> : null}
-          {mode === 'login' ? '登录' : '注册并进入'}
+          {useLocal
+            ? mode === 'login' ? '本机登录' : '本机注册并进入'
+            : mode === 'login' ? '登录' : '注册并进入'}
         </button>
 
         <button type="button" className="auth-guest" onClick={onGuest}>

@@ -1,0 +1,53 @@
+/* 进度回顾 + 今日打卡：从挑战者杯并入留迹的新增模块样式 */
+.x-review, .x-checkin-card {
+  --x-green: #365d4b;
+  --x-ink: #2d4137;
+  --x-muted: #879188;
+  --x-line: #e5e6dc;
+}
+
+.x-review { display: grid; gap: 22px; }
+.x-review-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.x-review-stat { display: flex; align-items: center; gap: 14px; }
+.x-review-stat-ic { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: #eef1e9; color: #6f8f78; flex-shrink: 0; }
+.x-review-stat-ic.green { background: #eef3e9; color: #5e8063; }
+.x-review-stat-ic.blue { background: #e9eef3; color: #5f7b93; }
+.x-review-stat strong { display: block; font-size: 24px; line-height: 1; }
+.x-review-stat span { display: block; font-size: 11px; color: #879188; margin-top: 4px; }
+.x-review-stat small { display: block; font-size: 9px; color: #a0a89e; margin-top: 3px; }
+
+.x-review-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; align-items: start; }
+.x-review-chart { height: 220px; }
+.x-review-empty { height: 100%; display: grid; place-items: center; color: #8a9388; font-size: 12px; text-align: center; padding: 20px; }
+.x-review-legend { display: flex; flex-wrap: wrap; gap: 10px 16px; justify-content: center; margin-top: 6px; font-size: 10px; color: #6b756d; }
+.x-review-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.x-review-legend i { width: 9px; height: 9px; border-radius: 3px; display: inline-block; }
+
+.x-review-side { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; align-items: start; }
+.x-review-tips { display: grid; gap: 12px; }.x-review-tip { padding: 14px 16px; border-radius: 12px; border: 1px solid #eceee6; background: #fafbf7; }
+.x-review-tip-warn { border-color: #f0ddd3; background: #fdf5f0; }
+.x-review-tip-good { border-color: #dde8de; background: #f2f7f2; }
+.x-review-tip-tip { border-color: #e6e3d4; background: #faf7ee; }
+.x-review-tip-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 6px; }
+.x-review-tip-head strong { font-size: 13px; }
+.x-review-tip-meta { font-size: 9px; color: #8a9388; background: #eef1e9; padding: 3px 8px; border-radius: 20px; white-space: nowrap; }
+.x-review-tip p { margin: 0; font-size: 11px; color: #6b756d; line-height: 1.8; }
+
+/* 今日打卡 */
+.x-checkin-card { margin-bottom: 20px; }
+.x-checkin-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.x-checkin-btn { border: 1px solid #e3e6dc; background: #fafbf7; border-radius: 14px; padding: 16px 10px; display: flex; flex-direction: column; align-items: center; gap: 7px; cursor: pointer; color: #7c877f; transition: all .2s; }
+.x-checkin-btn:hover { border-color: #c8d1c9; color: #4a5a4f; }
+.x-checkin-btn svg { color: #8a9b8e; }
+.x-checkin-btn span { font-size: 12px; }
+.x-checkin-btn em { font-style: normal; font-size: 9px; color: #a0a89e; }
+.x-checkin-btn.on { background: #eef3e9; border-color: #b9cdbc; color: #365d4b; }
+.x-checkin-btn.on svg { color: #5e8063; }
+.x-checkin-btn.on em { color: #5e8063; font-weight: 600; }
+
+@media (max-width: 760px) {
+  .x-review-stats { grid-template-columns: 1fr; }
+  .x-review-grid { grid-template-columns: 1fr; }
+  .x-review-side { grid-template-columns: 1fr; }
+  .x-checkin-grid { grid-template-columns: repeat(2, 1fr); }
+}

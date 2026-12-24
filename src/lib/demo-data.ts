@@ -1,11 +1,12 @@
+import { demoImage, localDay } from '@/lib/demo-tools'
 import type { Goal, Memory } from './types';
 
 /** 访客 Demo 的初始记忆（数据仅存当前浏览器，不进入后端数据库）。 */
 export const initialMemories: Memory[] = [
   {
     id: 'demo-1',
-    src: '/images/project.jpg',
-    date: '2026-12-10',
+    src: demoImage('/images/project.jpg'),
+    date: localDay(-1),
     title: '项目终于有了第一版',
     note: '和队友把讨论了很久的想法做成了页面。还有许多细节要改，但至少今天，它真的运行起来了。',
     location: '创新实验室',
@@ -14,8 +15,8 @@ export const initialMemories: Memory[] = [
   },
   {
     id: 'demo-2',
-    src: '/images/study.jpg',
-    date: '2026-12-08',
+    src: demoImage('/images/study.jpg'),
+    date: localDay(-3),
     title: '一起把难题拆开',
     note: '小组讨论比一个人闷头想更有效。我们重新画了结构图，也终于理清了各自负责的部分。',
     location: '图书馆研讨间',
@@ -24,18 +25,18 @@ export const initialMemories: Memory[] = [
   },
   {
     id: 'demo-3',
-    src: '/images/sport.jpg',
-    date: '2026-12-05',
+    src: demoImage('/images/sport.jpg'),
+    date: localDay(-5),
     title: '留一点时间给身体',
-    note: '完成了本周第二次运动。忙碌的时候，更需要把休息认真放进计划里。',
+    note: '今天完成了一次运动。忙碌的时候，更需要把休息认真放进计划里。',
     location: '学校体育馆',
     mood: '轻松',
     tag: '运动健康',
   },
   {
     id: 'demo-4',
-    src: '/images/friends.jpg',
-    date: '2026-11-28',
+    src: demoImage('/images/friends.jpg'),
+    date: localDay(-12),
     title: '普通又明亮的一天',
     note: '下课后和大家一起走了很远。没有特别的活动，却是以后一定会想念的普通日常。',
     location: '校园林荫道',
@@ -44,8 +45,8 @@ export const initialMemories: Memory[] = [
   },
   {
     id: 'demo-5',
-    src: '/images/library.jpg',
-    date: '2026-11-20',
+    src: demoImage('/images/library.jpg'),
+    date: localDay(-20),
     title: '关于未来的想象',
     note: '路过毕业季的照片展，第一次认真想了想把什么留给未来的自己。答案还需要慢慢写。',
     location: '中心广场',
@@ -57,12 +58,13 @@ export const initialMemories: Memory[] = [
 export const initialGoals: Goal[] = [
   {
     id: 'demo-g1',
-    title: '完成挑战者杯初版 Demo',
+    title: '完成挑战杯初版 Demo',
     category: '项目实践',
-    deadline: '12 月 30 日',
+    deadline: localDay(10),
     progress: 65,
     next: '补齐演示数据并导出项目截图',
     color: '#d97b55',
+    kind: 'manual',
   },
   {
     id: 'demo-g2',
@@ -72,14 +74,18 @@ export const initialGoals: Goal[] = [
     progress: 50,
     next: '周六下午安排一次轻松运动',
     color: '#6f927c',
+    kind: 'weekly_count',
+    target: 2,
+    activityLabel: '运动',
   },
   {
     id: 'demo-g3',
     title: '整理前端学习知识框架',
     category: '学习成长',
-    deadline: '1 月 15 日',
+    deadline: localDay(25),
     progress: 35,
     next: '完成组件与状态管理章节',
     color: '#7b87a5',
+    kind: 'manual',
   },
 ];

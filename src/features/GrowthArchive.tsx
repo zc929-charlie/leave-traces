@@ -1,9 +1,11 @@
+import { demoImage } from '@/lib/demo-tools'
 import { useState } from 'react'
 import { Archive, BellRing, CalendarClock, FileImage, FileText, Film, Image, Milestone, Plus, Sparkles, Tags, Trash2, Upload } from 'lucide-react'
 import { useMilestones } from '../hooks/use-milestones'
 import { useTags } from '../hooks/use-tags'
 import type { DataMode } from '../hooks/use-memories'
 import { DemoTag, FeatureIntro, Toggle, downloadPoster, downloadText } from './shared'
+import MemoryFilm from './MemoryFilm'
 import type { Memory, Notify } from './shared'
 
 type MediaItem = { id: number; name: string; kind: string; src: string; date: string }
@@ -11,9 +13,9 @@ type MediaItem = { id: number; name: string; kind: string; src: string; date: st
 export default function GrowthArchive({ mode, memories, notify }: { mode: DataMode; memories: Memory[]; notify: Notify }) {
   const [mediaFilter, setMediaFilter] = useState('全部')
   const [media, setMedia] = useState<MediaItem[]>([
-    { id: 1, name: '第一次项目讨论', kind: '图片', src: '/images/study.jpg', date: '2026-12-08' },
+    { id: 1, name: '第一次项目讨论', kind: '图片', src: demoImage('/images/study.jpg'), date: '2026-12-08' },
     { id: 2, name: '演示录屏片段', kind: '短视频', src: '', date: '2026-12-09' },
-    { id: 3, name: '初版页面截图', kind: '截图', src: '/images/project.jpg', date: '2026-12-10' },
+    { id: 3, name: '初版页面截图', kind: '截图', src: demoImage('/images/project.jpg'), date: '2026-12-10' },
     { id: 4, name: '竞赛报名证明', kind: '证书', src: '', date: '2026-12-06' },
   ])
   const [reminder, setReminder] = useState(true)
@@ -98,6 +100,8 @@ export default function GrowthArchive({ mode, memories, notify }: { mode: DataMo
           </article>)}
         </div>
       </section>
+
+      <MemoryFilm memories={memories} notify={notify} />
 
       <div className="x-two-columns">
         <section className="x-paper x-milestone-section">

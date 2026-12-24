@@ -1,88 +1,116 @@
-import { useEffect, useState } from 'react'
-import { BookOpen, Dumbbell, FlaskConical, Moon } from 'lucide-react'
+import { useState } from 'react'
+import { newId } from '../lib/id'
+import { BookOpen, Dumbbell, FlaskConical, Moon, Undo2 } from 'lucide-react'
+import { ACTIVITY_KIND_LABEL, confirmedTraining, isSameLocalDay } from '@/lib/activities'
+import type { ActivityEvent, ActivityKind, Goal } from '@/lib/types'
 import './features.css'
 import './review.css'
 
-type CheckKey = 'study' | 'exp' | 'sport' | 'sleep'
-type DayState = Record<CheckKey, boolean>
-type CheckStore = Record<string, DayState>
-
-const STORAGE_KEY = 'liuji.checkin.v1'
-
-const ITEMS: { key: CheckKey; label: string; icon: typeof BookOpen }[] = [
+const ITEMS: { key: ActivityKind; label: string; icon: typeof BookOpen }[] = [
   { key: 'study', label: '学习打卡', icon: BookOpen },
-  { key: 'exp', label: '实验打卡', icon: FlaskConical },
-  { key: 'sport', label: '运动打卡', icon: Dumbbell },
+  { key: 'experiment', label: '实验打卡', icon: FlaskConical },
+  { key: 'training', label: '运动打卡', icon: Dumbbell },
   { key: 'sleep', label: '早睡打卡', icon: Moon },
 ]
-
-function emptyDay(): DayState {
-  return { study: false, exp: false, sport: false, sleep: false }
-}
 
 function dateKey(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
-export default function TodayCheckIn() {
-  const [store, setStore] = useState<CheckStore>({})
+type Props = {
+  activities: ActivityEvent[]
+  weeklyGoal?: Goal
+  onAdd: (input: Omit<ActivityEvent, 'id' | 'state'>) => boolean
+  onRemove: (id: string) => boolean
+  notify: (text: string) => void
+}
 
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY)
-      setStore(raw ? (JSON.parse(raw) as CheckStore) : {})
-    } catch {
-      setStore({})
-    }
-  }, [])
+/**
+ * 今日打卡改成写入活动记录：每点一次就是一次独立活动，
+ * 因此同一天两次训练可以分别记录，进度由目标页按活动计数重算。
+ */
+export default function TodayCheckIn({ activities, weeklyGoal, onAdd, onRemove, notify }: Props) {
+  const now = new Date()
+  const [place, setPlace] = useState('')
+  const [status, setStatus] = useState('专注')
+  const todayConfirmed = activities.filter((item) => item.state === 'confirmed' && isSameLocalDay(item.occurredAt, now))
 
-  const key = dateKey(new Date())
-  const today = store[key] || emptyDay()
-
-  function toggle(target: CheckKey) {
-    const next: CheckStore = { ...store, [key]: { ...today, [target]: !today[target] } }
-    setStore(next)
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-    } catch {
-      // 本地存储不可用时仅保留当前会话状态
-    }
+  function countOf(kind: ActivityKind) {
+    return todayConfirmed.filter((item) => item.kind === kind).length
   }
 
-  // 连续打卡天数：从今天往前，四项全部完成才算一天
+  function record(kind: ActivityKind, label: string) {
+    const goalId = kind === 'training' && weeklyGoal ? weeklyGoal.id : null
+    const ok = onAdd({
+      activityId: `${kind}-${dateKey(now)}-${newId()}`,
+      goalId,
+      kind,
+      label: `${label} · ${ACTIVITY_KIND_LABEL[kind]}`,
+      occurredAt: new Date().toISOString(),
+      source: 'checkin',
+      location: place.trim() || undefined,
+      status: status || undefined,
+    })
+    notify(ok ? `已记录一次${ACTIVITY_KIND_LABEL[kind]}${place.trim() ? `（${place.trim()}）` : ''}，可在回顾页核对` : '未能保存，请检查浏览器存储后重试')
+  }
+
+
+  function undo(kind: ActivityKind) {
+    const latest = todayConfirmed.filter((item) => item.kind === kind).at(-1)
+    if (!latest) return
+    notify(onRemove(latest.id) ? '已撤销最近一次打卡' : '未能保存，请检查浏览器存储后重试')
+  }
+
+  // 连续记录天数：当天有任意一条已确认活动即算一天
   let streak = 0
-  const cursor = new Date()
+  const cursor = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  if (!activities.some((item) => isSameLocalDay(item.occurredAt, cursor))) cursor.setDate(cursor.getDate() - 1)
   for (let guard = 0; guard < 3650; guard += 1) {
-    const day = store[dateKey(cursor)]
-    if (day && day.study && day.exp && day.sport && day.sleep) {
-      streak += 1
-      cursor.setDate(cursor.getDate() - 1)
-    } else {
-      break
-    }
+    const hit = activities.some((item) => item.state === 'confirmed' && isSameLocalDay(item.occurredAt, cursor))
+    if (!hit) break
+    streak += 1
+    cursor.setDate(cursor.getDate() - 1)
   }
 
-  const doneCount = ITEMS.filter((item) => today[item.key]).length
+  const weeklyCount = weeklyGoal?.target ? confirmedTraining(activities, weeklyGoal.id, now).length : null
+  const doneKinds = ITEMS.filter((item) => countOf(item.key) > 0).length
 
   return (
     <div className="x-checkin-card x-paper">
       <div className="x-card-heading">
         <div><span className="section-kicker">DAILY CHECK-IN</span><h3>今日打卡</h3></div>
-        <span className="x-demo-tag">连续 {streak} 天 · 今日 {doneCount}/4</span>
+        <span className="x-demo-tag">连续 {streak} 天 · 今日 {doneKinds}/4 类</span>
+      </div>
+      <p className="x-checkin-hint">每点一次写入一条活动记录，同一天两次训练请分别点两次；记录可在回顾页撤销。</p>
+      <div className="x-checkin-context">
+        <label>地点<input value={place} onChange={(event) => setPlace(event.target.value)} placeholder="例如：图书馆 3 楼" /></label>
+        <label>当前状态<select value={status} onChange={(event) => setStatus(event.target.value)}><option>专注</option><option>轻松</option><option>兴奋</option><option>疲惫</option><option>平静</option></select></label>
       </div>
       <div className="x-checkin-grid">
         {ITEMS.map((item) => {
           const Icon = item.icon
-          const active = today[item.key]
+          const count = countOf(item.key)
           return (
-            <button key={item.key} type="button" className={`x-checkin-btn ${active ? 'on' : ''}`} onClick={() => toggle(item.key)} aria-pressed={active}>
-              <Icon size={20} />
-              <span>{item.label}</span>
-              <em>{active ? '已完成' : '点击打卡'}</em>
-            </button>
+            <div key={item.key} className={`x-checkin-cell ${count ? 'on' : ''}`}>
+              <button type="button" className={`x-checkin-btn ${count ? 'on' : ''}`} onClick={() => record(item.key, item.label)} aria-label={`${item.label}，今日已记录 ${count} 次，点击再记一次`}>
+                <Icon size={20} />
+                <span>{item.label}</span>
+                <em>{count ? `今日 ${count} 次` : '点击记录'}</em>
+              </button>
+              {count > 0 && (
+                <button type="button" className="x-checkin-undo" onClick={() => undo(item.key)} aria-label={`撤销一次${item.label}`}>
+                  <Undo2 size={12} />撤销
+                </button>
+              )}
+            </div>
           )
         })}
       </div>
+      {weeklyGoal?.target && (
+        <p className="x-checkin-goal">
+          本周{weeklyGoal.activityLabel || '运动'} {weeklyCount}/{weeklyGoal.target} 次（按已确认活动计次，不含照片数量）
+        </p>
+      )}
     </div>
   )
 }

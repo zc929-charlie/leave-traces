@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { newId } from '../lib/id';
 import { ApiClientError, client } from '../lib/api-client';
 import type { DataStatus, Milestone } from '../lib/types';
 import type { DataMode } from './use-memories';
@@ -68,7 +69,7 @@ export function useMilestones(mode: DataMode) {
       try {
         if (mode === 'guest') {
           const item: Milestone = {
-            id: crypto.randomUUID(),
+            id: newId(),
             title: input.title,
             date: input.date,
             memoryId: input.memoryId ?? null,

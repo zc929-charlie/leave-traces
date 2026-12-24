@@ -1,3 +1,5 @@
+import { demoImage } from '../lib/demo-tools';
+import { newId } from '../lib/id';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ApiClientError,
@@ -5,6 +7,7 @@ import {
   getAccessToken,
 } from '../lib/api-client';
 import { initialMemories } from '../lib/demo-data';
+import { readScoped, writeScoped } from '../lib/storage-scope';
 import {
   toLocalDateInput,
   withAccessToken,
@@ -12,7 +15,12 @@ import {
   type Memory,
 } from '../lib/types';
 
-export type DataMode = 'real' | 'guest';
+/**
+ * real：走正式后端接口（当前 api/ 缺 db/schema，暂不可用）
+ * synced：服务端账号，但数据读写仍走本地作用域缓存，由 state-sync 整包同步到演示后端
+ * local：本机账号；guest：访客
+ */
+export type DataMode = 'real' | 'synced' | 'guest' | 'local';
 
 interface RemoteMemory {
   id: string;
@@ -39,10 +47,11 @@ export interface MemoryInput {
     tag: string;
     source?: string;
     device?: string;
+    demoCandidateId?: number;
   };
 }
 
-const GUEST_KEY = 'liuji-memories';
+const GUEST_KEY = 'memories';
 
 function mapRemote(m: RemoteMemory): Memory {
   return {
@@ -61,34 +70,34 @@ function mapRemote(m: RemoteMemory): Memory {
   };
 }
 
-function readGuest(): Memory[] {
+function readGuest(mode: DataMode = 'guest'): Memory[] {
   try {
-    const raw = localStorage.getItem(GUEST_KEY);
-    if (raw) return JSON.parse(raw) as Memory[];
+    const raw = readScoped(GUEST_KEY);
+    if (raw) return (JSON.parse(raw) as Memory[]).map(m => ({ ...m, src: demoImage(m.src) }));
   } catch {
     // 损坏则回退初始数据
   }
-  return initialMemories;
+  return mode === 'guest' ? initialMemories : [];
 }
 
-function writeGuest(list: Memory[]) {
-  localStorage.setItem(GUEST_KEY, JSON.stringify(list));
+function writeGuest(list: Memory[]): boolean {
+  return writeScoped(GUEST_KEY, JSON.stringify(list));
 }
 
 export function useMemories(mode: DataMode) {
   const [status, setStatus] = useState<DataStatus>(
-    mode === 'guest' ? 'ready' : 'loading',
+    mode !== 'real' ? 'ready' : 'loading',
   );
   const [memories, setMemories] = useState<Memory[]>(
-    mode === 'guest' ? readGuest() : [],
+    mode !== 'real' ? readGuest(mode) : [],
   );
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const seqRef = useRef(0);
 
   const reload = useCallback(async () => {
-    if (mode === 'guest') {
-      setMemories(readGuest());
+    if (mode !== 'real') {
+      setMemories(readGuest(mode));
       setStatus('ready');
       return;
     }
@@ -120,9 +129,9 @@ export function useMemories(mode: DataMode) {
       const f = input.fields;
       setSubmitting(true);
       try {
-        if (mode === 'guest') {
+        if (mode !== 'real') {
           const item: Memory = {
-            id: crypto.randomUUID(),
+            id: newId(),
             src: f.src,
             date: f.date,
             title: f.title,
@@ -132,10 +141,13 @@ export function useMemories(mode: DataMode) {
             tag: f.tag,
             source: f.source ?? '本地 Demo',
             device: f.device ?? '访客模式',
+            demoCandidateId: f.demoCandidateId,
           };
           const next = [item, ...memories];
+          if (!writeGuest(next)) {
+            throw new ApiClientError(0, 'STORAGE_FULL', '浏览器存储空间不足，请先导出备份并删除部分照片再试');
+          }
           setMemories(next);
-          writeGuest(next);
           return item;
         }
 
@@ -170,10 +182,10 @@ export function useMemories(mode: DataMode) {
 
   const removeMemory = useCallback(
     async (id: string) => {
-      if (mode === 'guest') {
+      if (mode !== 'real') {
         const next = memories.filter((m) => m.id !== id);
-        setMemories(next);
         writeGuest(next);
+        setMemories(next);
         return;
       }
       const target = memories.find((m) => m.id === id);
@@ -189,12 +201,12 @@ export function useMemories(mode: DataMode) {
       const target = memories.find((m) => m.id === id);
       if (!target) throw new Error('记忆不存在');
 
-      if (mode === 'guest') {
+      if (mode !== 'real') {
         const next = memories.map((m) =>
           m.id === id ? { ...m, ...patch } : m,
         );
-        setMemories(next);
         writeGuest(next);
+        setMemories(next);
         return;
       }
       try {

@@ -12,6 +12,8 @@
  *   绝不静默退回规则演示来冒充真实 AI。
  */
 
+import { getAccessToken } from './api-client'
+
 const STORAGE_KEY = "liuji-ai-proxy-url";
 
 export type AiStatus = {
@@ -36,7 +38,7 @@ export class AiClientError extends Error {
   }
 }
 
-/** 读取用户填写的 Worker 地址；构建时环境变量作为兜底 */
+/** 读取用户填写的代理地址；构建时环境变量作为兜底；双击打开时默认本机演示后端 */
 export function getProxyUrl(): string {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
@@ -45,29 +47,40 @@ export function getProxyUrl(): string {
     // localStorage 不可用（隐私模式等）
   }
   const builtIn = (import.meta.env.VITE_AI_PROXY_URL as string | undefined)?.trim();
-  return builtIn ? builtIn.replace(/\/+$/, "") : "";
+  if (builtIn) return builtIn.replace(/\/+$/, "");
+  if (typeof window !== "undefined" && window.location.protocol === "file:") {
+    return "http://127.0.0.1:8787";
+  }
+  return "";
 }
 
 export function setProxyUrl(url: string): void {
   const normalized = url.trim().replace(/\/+$/, "");
   if (normalized) localStorage.setItem(STORAGE_KEY, normalized);
   else localStorage.removeItem(STORAGE_KEY);
+  window.dispatchEvent(new Event("liuji-proxy-change"));
 }
 
 export function isAiConfigured(): boolean {
-  // 同源部署下 AI 代理始终随页面一起提供；这里仅用于触发一次真实探测。
-  return true;
+  if (getProxyUrl()) return true;
+  // 同源部署（http/https）由本机演示服务代理；file:// 已回退到本机地址
+  return typeof window !== "undefined" && window.location.protocol.startsWith("http");
 }
 
 async function request<T>(path: string, body?: unknown, timeoutMs = 70000): Promise<T> {
   // base 为空表示同源部署：直接请求相对路径。填写了 Worker 地址则走绝对地址。
+  if (!isAiConfigured()) throw new AiClientError(0, 'AI_NOT_CONFIGURED', '请先配置 AI 代理地址');
   const base = getProxyUrl();
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
+    const token = getAccessToken();
     const res = await fetch(`${base}${path}`, {
       method: body === undefined ? "GET" : "POST",
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      headers: {
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: controller.signal,
     });
@@ -101,7 +114,7 @@ export async function checkAiStatus(): Promise<AiStatus> {
     return {
       ok: true,
       provider: String(data.provider ?? "unknown"),
-      configured: Boolean(data.configured),
+      configured: data.configured === true,
       textModel: String(data.textModel ?? ""),
       imageModel: String(data.imageModel ?? ""),
     };
@@ -121,8 +134,9 @@ export async function checkAiStatus(): Promise<AiStatus> {
 /** 真实大模型对话。系统提示词由前端基于本人记忆/目标组装（harness 层） */
 export async function chatWithAi(messages: ChatTurn[]): Promise<{ reply: string; model: string; provider: string }> {
   const data = await request<Record<string, unknown>>("/api/chat", { messages });
+  if (typeof data.reply !== 'string' || !data.reply.trim()) throw new AiClientError(502,'EMPTY_REPLY','模型未返回文本');
   return {
-    reply: String(data.reply ?? ""),
+    reply: String(data.reply),
     model: String(data.model ?? ""),
     provider: String(data.provider ?? ""),
   };

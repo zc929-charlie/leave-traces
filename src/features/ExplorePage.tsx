@@ -22,18 +22,20 @@ const tabs = [
 type ExploreProps = {
   mode: DataMode
   memories: Memory[]
-  onImportMemory: (memory: Omit<Memory, 'id'>) => void
+  onImportMemory: (memory: Omit<Memory, 'id'>) => Promise<boolean>
   onAddMemory: (location?: string) => void
   notify: Notify
 }
 
 export default function ExplorePage({ mode, memories, onImportMemory, onAddMemory, notify }: ExploreProps) {
-  const [tab, setTab] = useState<ExploreTab>('sources')
+  const [tab, setTab] = useState<ExploreTab>('growth')
   return (
     <div className="x-explore page-enter">
       <nav className="x-explore-tabs" aria-label="记忆探索功能分组">{tabs.map((item) => { const Icon = item.icon; return <button key={item.id} className={tab === item.id ? 'active' : ''} onClick={() => setTab(item.id)}><Icon size={17} /><span>{item.label}</span></button> })}</nav>
       {tab === 'growth' && <GrowthArchive mode={mode} memories={memories} notify={notify} />}
-      {tab === 'sources' && <CampusSources onImportMemory={onImportMemory} notify={notify} />}
+      {tab === 'sources' && (mode === 'guest'
+        ? <CampusSources memories={memories} onImportMemory={onImportMemory} notify={notify} />
+        : <p>{mode === 'local' ? '本机账号暂不读取演示候选影像。' : '请在「收件箱」处理本人影像。'}模拟照片仅在访客模式提供。</p>)}
       {tab === 'create' && <CreationStudio memories={memories} notify={notify} />}
       {tab === 'wonder' && <MemoryLab memories={memories} notify={notify} />}
       {tab === 'campus' && <CampusLife memories={memories} onAddMemory={onAddMemory} notify={notify} />}

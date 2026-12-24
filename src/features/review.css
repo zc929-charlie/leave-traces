@@ -7,11 +7,12 @@
 }
 
 .x-review { display: grid; gap: 22px; }
-.x-review-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.x-review-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
 .x-review-stat { display: flex; align-items: center; gap: 14px; }
 .x-review-stat-ic { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: #eef1e9; color: #6f8f78; flex-shrink: 0; }
 .x-review-stat-ic.green { background: #eef3e9; color: #5e8063; }
 .x-review-stat-ic.blue { background: #e9eef3; color: #5f7b93; }
+.x-review-stat-ic.peach { background: #f6e9df; color: #ae6447; }
 .x-review-stat strong { display: block; font-size: 24px; line-height: 1; }
 .x-review-stat span { display: block; font-size: 11px; color: #879188; margin-top: 4px; }
 .x-review-stat small { display: block; font-size: 9px; color: #a0a89e; margin-top: 3px; }
@@ -35,7 +36,13 @@
 
 /* 今日打卡 */
 .x-checkin-card { margin-bottom: 20px; }
+.x-checkin-hint { margin: 10px 0 14px; font-size: 10px; color: #8a9388; line-height: 1.8; }
+.x-checkin-context { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 14px; }
+.x-checkin-context label { display: grid; gap: 5px; font-size: 10px; color: #7d877c; }
+.x-checkin-context input, .x-checkin-context select { border: 1px solid #e3e5da; background: #fbfcf8; border-radius: 10px; padding: 9px 11px; font-size: 12px; color: var(--ink); }
+@media (max-width: 520px) { .x-checkin-context { grid-template-columns: 1fr; } }
 .x-checkin-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.x-checkin-cell { display: flex; flex-direction: column; gap: 6px; }
 .x-checkin-btn { border: 1px solid #e3e6dc; background: #fafbf7; border-radius: 14px; padding: 16px 10px; display: flex; flex-direction: column; align-items: center; gap: 7px; cursor: pointer; color: #7c877f; transition: all .2s; }
 .x-checkin-btn:hover { border-color: #c8d1c9; color: #4a5a4f; }
 .x-checkin-btn svg { color: #8a9b8e; }
@@ -44,6 +51,24 @@
 .x-checkin-btn.on { background: #eef3e9; border-color: #b9cdbc; color: #365d4b; }
 .x-checkin-btn.on svg { color: #5e8063; }
 .x-checkin-btn.on em { color: #5e8063; font-weight: 600; }
+.x-checkin-undo { border: 0; background: transparent; display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 9px; color: #97a096; padding: 2px 0; }
+.x-checkin-undo:hover { color: #6f8f78; }
+.x-checkin-goal { margin: 14px 0 0; font-size: 10px; color: #5e8063; background: #f1f5ec; border-radius: 9px; padding: 9px 12px; }
+
+/* 本周已确认活动：可核对的计次明细 */
+.x-activity-list { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
+.x-activity-list li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid #eceee6; border-radius: 11px; background: #fafbf7; }
+.x-activity-dot { width: 7px; height: 7px; border-radius: 50%; background: #7d9c84; flex-shrink: 0; }
+.x-activity-list li > div { flex: 1; min-width: 0; }
+.x-activity-list strong { display: block; font-size: 12px; color: #33473b; }
+.x-activity-list small { display: block; margin-top: 3px; font-size: 9px; color: #98a098; }
+.x-activity-list button { border: 0; background: transparent; display: flex; align-items: center; gap: 3px; font-size: 9px; color: #97a096; }
+.x-activity-list button:hover { color: #ae6447; }
+.x-activity-empty { margin: 14px 0 0; font-size: 11px; color: #8a9388; line-height: 1.8; }
+
+@media (max-width: 1100px) {
+  .x-review-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 
 @media (max-width: 760px) {
   .x-review-stats { grid-template-columns: 1fr; }

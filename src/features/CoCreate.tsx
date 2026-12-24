@@ -1,3 +1,4 @@
+import { demoImage } from '@/lib/demo-tools'
 import { useState } from 'react'
 import { Check, Download, FileImage, FolderOutput, Images, LockKeyhole, Share2, ShieldCheck, UserPlus, Users, X } from 'lucide-react'
 import { DemoTag, FeatureIntro, Toggle, downloadGrid, downloadText, sharePage } from './shared'
@@ -7,9 +8,9 @@ type Submission = { id: number; author: string; title: string; src: string; stat
 
 export default function CoCreate({ memories, onExport, notify }: { memories: Memory[]; onExport: () => void; notify: Notify }) {
   const [submissions, setSubmissions] = useState<Submission[]>([
-    { id: 1, author: '陈同学', title: '项目完成后的合影', src: '/images/friends.jpg', status: '待审核' },
-    { id: 2, author: '周同学', title: '图书馆小组讨论', src: '/images/study.jpg', status: '待审核' },
-    { id: 3, author: '许同学', title: '班级毕业展望', src: '/images/library.jpg', status: '待审核' },
+    { id: 1, author: '陈同学', title: '项目完成后的合影', src: demoImage('/images/friends.jpg'), status: '待审核' },
+    { id: 2, author: '周同学', title: '图书馆小组讨论', src: demoImage('/images/study.jpg'), status: '待审核' },
+    { id: 3, author: '许同学', title: '班级毕业展望', src: demoImage('/images/library.jpg'), status: '待审核' },
   ])
   const [permissions, setPermissions] = useState({ submit: true, review: false, download: false })
   const pending = submissions.filter((item) => item.status === '待审核')

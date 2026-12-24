@@ -1,15 +1,19 @@
 import { useEffect, useMemo, useState } from 'react'
 import { BookOpen, Check, Clapperboard, Download, Film, Grid2X2, Music2, PackageCheck, Play, Printer, RefreshCw, Save, ShoppingBag, Sparkles } from 'lucide-react'
-import { DemoTag, ExportActions, FeatureIntro, downloadGrid, downloadText, sharePage } from './shared'
+import { DemoTag, ExportActions, FeatureIntro, downloadGrid, sharePage } from './shared'
 import type { Memory, Notify } from './shared'
+import { MUSIC_TRACKS, findTrack } from '../lib/film-music'
+import { downloadBlob, isFilmSupported, renderFilm } from '../lib/film-render'
 
 export default function CreationStudio({ memories, notify }: { memories: Memory[]; notify: Notify }) {
   const [filmTitle, setFilmTitle] = useState('这一周，我们在认真生活')
   const [cover, setCover] = useState(0)
-  const [music, setMusic] = useState('晚风与钢琴')
+  const [music, setMusic] = useState('evening-piano')
   const [generating, setGenerating] = useState(false)
   const [progress, setProgress] = useState(0)
   const [filmDone, setFilmDone] = useState(false)
+  const [videoUrl, setVideoUrl] = useState('')
+  const [filmError, setFilmError] = useState('')
   const [pages, setPages] = useState(24)
   const [spec, setSpec] = useState('A5 精装')
   const [ordered, setOrdered] = useState(false)
@@ -18,21 +22,14 @@ export default function CreationStudio({ memories, notify }: { memories: Memory[
   const [gridDone, setGridDone] = useState(false)
   const [elapsed, setElapsed] = useState(0)
 
+  const selectedTrack = findTrack(music)
+  const filmPhotos = memories.slice(0, 4)
+
   useEffect(() => {
-    if (!generating) return
-    const timer = window.setInterval(() => {
-      setProgress((value) => {
-        if (value >= 100) {
-          window.clearInterval(timer)
-          setGenerating(false)
-          setFilmDone(true)
-          return 100
-        }
-        return value + 1
-      })
-    }, 200)
-    return () => window.clearInterval(timer)
-  }, [generating])
+    return () => {
+      if (videoUrl) URL.revokeObjectURL(videoUrl)
+    }
+  }, [videoUrl])
 
   const price = useMemo(() => Math.round((spec === 'A5 精装' ? 69 : 49) + Math.max(0, pages - 20) * 1.5), [pages, spec])
   const delivery = useMemo(() => {
@@ -41,23 +38,55 @@ export default function CreationStudio({ memories, notify }: { memories: Memory[
     return date.toLocaleDateString('zh-CN')
   }, [ordered])
 
-  function generateFilm() {
+  async function generateFilm() {
+    if (!filmPhotos.length) {
+      notify('相册里还没有照片，先上传一张再来生成')
+      return
+    }
+    setFilmError('')
     setProgress(0)
-    setFilmDone(false)
     setGenerating(true)
+    setFilmDone(false)
+    if (videoUrl) URL.revokeObjectURL(videoUrl)
+    setVideoUrl('')
+    try {
+      const blob = await renderFilm(
+        filmPhotos.map((memory) => ({ src: memory.src, title: memory.title, date: memory.date })),
+        {
+          title: filmTitle,
+          subtitle: `留迹 · 一周一片 · 配乐：${selectedTrack.name}`,
+          musicId: music,
+          onProgress: (value) => setProgress(Math.round(value * 100)),
+        },
+      )
+      setVideoUrl(URL.createObjectURL(blob))
+      setFilmDone(true)
+      notify(`成片已生成 · ${selectedTrack.name} · 可播放或下载`)
+    } catch (e) {
+      setFilmError(e instanceof Error ? `生成失败：${e.message}` : '生成失败')
+    } finally {
+      setGenerating(false)
+    }
   }
 
-  function exportFilm() {
-    const images = memories.slice(0, 4).map((memory) => `${window.location.origin}${memory.src}`)
-    const html = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>${filmTitle}</title><style>body{margin:0;background:#20342b;color:white;font-family:serif;display:grid;place-items:center;min-height:100vh}.film{width:min(900px,100%);aspect-ratio:16/9;position:relative;overflow:hidden}img{position:absolute;width:100%;height:100%;object-fit:cover;opacity:0;animation:show 20s infinite}img:nth-child(2){animation-delay:5s}img:nth-child(3){animation-delay:10s}img:nth-child(4){animation-delay:15s}@keyframes show{0%,5%{opacity:0}10%,25%{opacity:1}30%,100%{opacity:0}}h1{position:absolute;z-index:2;bottom:35px;left:40px;text-shadow:0 2px 15px #000;font-size:38px}small{position:absolute;z-index:2;top:25px;left:40px} </style><div class="film">${images.map((src) => `<img src="${src}">`).join('')}<small>留迹 · 一周一片 · 配乐设定：${music}</small><h1>${filmTitle}</h1></div></html>`
-    downloadText('留迹-一周一片.html', html)
-    notify('网页成片已导出，可用浏览器播放')
+  async function downloadFilm() {
+    if (!videoUrl) return
+    try {
+      const res = await fetch(videoUrl)
+      const blob = await res.blob()
+      downloadBlob(blob, `留迹-一周一片-${new Date().toISOString().slice(0, 10)}.webm`)
+      notify('成片已下载，画面与配乐都在文件里')
+    } catch {
+      notify('下载失败，请直接使用播放器右上角另存')
+    }
   }
 
   function printBook() {
     const win = window.open('', '_blank')
     if (!win) { notify('浏览器阻止了打印窗口，请允许弹出窗口'); return }
-    win.document.write(`<html><head><title>留迹学期纪念册</title><style>body{font-family:serif;color:#304d3f;margin:40px}section{page-break-after:always;text-align:center}img{max-width:90%;max-height:65vh;object-fit:cover}h1{margin-top:15vh;font-size:44px}p{color:#78867d}</style></head><body><section><h1>我的学期纪念册</h1><p>留迹 · 2026 秋季学期</p></section>${memories.slice(0, Math.min(pages - 2, 8)).map((memory) => `<section><img src="${window.location.origin}${memory.src}"><h2>${memory.title}</h2><p>${memory.date} · ${memory.location}</p><p>${memory.note}</p></section>`).join('')}</body></html>`)
+    // data URL 不能再拼 origin；相对路径补成绝对地址，导出的 PDF 才不会缺图
+    const absolute = (src: string) => (src.startsWith('data:') || src.startsWith('blob:') ? src : new URL(src, window.location.href).href)
+    win.document.write(`<html><head><title>留迹学期纪念册</title><style>body{font-family:serif;color:#304d3f;margin:40px}section{page-break-after:always;text-align:center}img{max-width:90%;max-height:65vh;object-fit:cover}h1{margin-top:15vh;font-size:44px}p{color:#78867d}</style></head><body><section><h1>我的学期纪念册</h1><p>留迹 · 2026 秋季学期</p></section>${memories.slice(0, Math.min(pages - 2, 8)).map((memory) => `<section><img src="${absolute(memory.src)}"><h2>${memory.title}</h2><p>${memory.date} · ${memory.location}</p><p>${memory.note}</p></section>`).join('')}</body></html>`)
     win.document.close()
     win.focus()
     win.print()
@@ -81,15 +110,35 @@ export default function CreationStudio({ memories, notify }: { memories: Memory[
       <FeatureIntro eyebrow="CREATION STUDIO" title="把回忆，做成愿意分享的作品。" description="一周成片、学期纪念册与四宫格分享卡，统一支持保存、分享和导出。"><DemoTag>导出可用</DemoTag></FeatureIntro>
 
       <section className="x-paper x-film-studio">
-        <div className="x-card-heading"><div><Clapperboard size={21} /><h3>一周一片</h3></div><DemoTag>20 秒网页成片</DemoTag></div>
+        <div className="x-card-heading"><div><Clapperboard size={21} /><h3>一周一片</h3></div><DemoTag>本地渲染 · 含配乐</DemoTag></div>
         <div className="x-film-layout">
           <div className={`x-film-preview ${filmDone ? 'playing' : ''}`}>
-            <img className="x-film-base" src={memories[cover]?.src} alt="当前成片封面" />
-            {memories.slice(0, 4).map((memory, index) => <img className="x-film-frame" key={memory.id} src={memory.src} alt="" style={{ animationDelay: `${index * 1.5}s` }} />)}
-            <div className="x-film-shade" /><span><Film size={15} />00:20 · {music}</span><h3>{filmTitle}</h3>{!filmDone && !generating && <button className="x-play-button" onClick={generateFilm}><Play size={25} /></button>}
-            {generating && <div className="x-generation-progress"><strong>{progress}%</strong><span>正在挑选片段、匹配封面与节奏…</span><div><i style={{ width: `${progress}%` }} /></div></div>}
+            {videoUrl ? (
+              <video className="x-film-video" src={videoUrl} controls playsInline />
+            ) : (
+              <>
+                <img className="x-film-base" src={memories[cover]?.src} alt="当前成片封面" />
+                {memories.slice(0, 4).map((memory, index) => <img className="x-film-frame" key={memory.id} src={memory.src} alt="" style={{ animationDelay: `${index * 1.5}s` }} />)}
+              </>
+            )}
+            <div className="x-film-shade" /><span><Film size={15} />约 {Math.max(2, filmPhotos.length)} 张 · {selectedTrack.name}</span><h3>{filmTitle}</h3>
+            {!filmDone && !generating && <button className="x-play-button" onClick={generateFilm} aria-label="生成成片"><Play size={25} /></button>}
+            {generating && <div className="x-generation-progress"><strong>{progress}%</strong><span>正在合成画面与配乐，请保持页面在前台…</span><div><i style={{ width: `${progress}%` }} /></div></div>}
           </div>
-          <div className="x-film-controls"><label>成片标题<input value={filmTitle} onChange={(event) => setFilmTitle(event.target.value)} /></label><label>封面照片<select value={cover} onChange={(event) => setCover(Number(event.target.value))}>{memories.slice(0, 4).map((memory, index) => <option key={memory.id} value={index}>{memory.title}</option>)}</select></label><label>配乐<select value={music} onChange={(event) => setMusic(event.target.value)}><option>晚风与钢琴</option><option>晴天吉他</option><option>轻快电子</option><option>无配乐</option></select></label><div className="x-inline-actions"><button className="primary-button" disabled={generating} onClick={generateFilm}>{filmDone ? <RefreshCw size={16} /> : <Sparkles size={16} />}{generating ? '生成中' : filmDone ? '重新生成' : '一键生成'}</button><button className="secondary-button" disabled={!filmDone} onClick={() => { localStorage.setItem('liuji-film', JSON.stringify({ filmTitle, cover, music })); notify('成片设置已保存') }}><Save size={16} />保存</button></div><button className="secondary-button" disabled={!filmDone} onClick={exportFilm}><Download size={16} />导出网页成片</button><button className="text-button" disabled={!filmDone} onClick={() => sharePage(filmTitle, notify)}>分享这片刻</button></div>
+          <div className="x-film-controls">
+            <label>成片标题<input value={filmTitle} onChange={(event) => setFilmTitle(event.target.value)} /></label>
+            <label>封面照片<select value={cover} onChange={(event) => setCover(Number(event.target.value))}>{memories.slice(0, 4).map((memory, index) => <option key={memory.id} value={index}>{memory.title}</option>)}</select></label>
+            <label>配乐<select value={music} onChange={(event) => setMusic(event.target.value)}>{MUSIC_TRACKS.map((track) => <option key={track.id} value={track.id}>{track.name} · {track.mood}</option>)}</select></label>
+            <p className="x-film-music-hint">共 {MUSIC_TRACKS.length} 种配乐，全部在本机合成；导出时会把音乐一起写进视频音轨。</p>
+            {!isFilmSupported() && <p className="x-film-error">当前浏览器不支持录制，请用 Chrome / Edge 打开。</p>}
+            {filmError && <p className="x-film-error">{filmError}</p>}
+            <div className="x-inline-actions">
+              <button className="primary-button" disabled={generating} onClick={generateFilm}>{filmDone ? <RefreshCw size={16} /> : <Sparkles size={16} />}{generating ? `生成中 ${progress}%` : filmDone ? '重新生成' : '一键生成'}</button>
+              <button className="secondary-button" disabled={!filmDone} onClick={() => { localStorage.setItem('liuji-film', JSON.stringify({ filmTitle, cover, music })); notify('成片设置已保存') }}><Save size={16} />保存设置</button>
+            </div>
+            <button className="secondary-button" disabled={!videoUrl} onClick={downloadFilm}><Download size={16} />下载成片（WebM）</button>
+            <button className="text-button" disabled={!filmDone} onClick={() => sharePage(filmTitle, notify)}>分享这片刻</button>
+          </div>
         </div>
       </section>
 

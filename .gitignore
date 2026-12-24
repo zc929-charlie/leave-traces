@@ -1,6 +1,10 @@
 ﻿node_modules/
 dist/
+dist-standalone/
 .env
 .DS_Store
 .idea/
 .vscode/
+
+# 演示后端本地数据
+.local-data/

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { newId } from '../lib/id';
 import {
   ApiClientError,
   client,
 } from '../lib/api-client';
 import { initialGoals } from '../lib/demo-data';
+import { readScoped, writeScoped } from '../lib/storage-scope';
 import type { DataStatus, Goal } from '../lib/types';
 import type { DataMode } from './use-memories';
 
@@ -16,9 +18,12 @@ interface RemoteGoal {
   next: string | null;
   color: string | null;
   version: number;
+  kind?: 'manual' | 'weekly_count' | null;
+  target?: number | null;
+  activityLabel?: string | null;
 }
 
-const GUEST_KEY = 'liuji-goals';
+const GUEST_KEY = 'goals';
 
 function mapRemote(g: RemoteGoal): Goal {
   return {
@@ -30,37 +35,40 @@ function mapRemote(g: RemoteGoal): Goal {
     next: g.next ?? '',
     color: g.color ?? '',
     version: g.version,
+    kind: g.kind ?? 'manual',
+    target: g.target ?? undefined,
+    activityLabel: g.activityLabel ?? undefined,
   };
 }
 
-function readGuest(): Goal[] {
+function readGuest(mode: DataMode = 'guest'): Goal[] {
   try {
-    const raw = localStorage.getItem(GUEST_KEY);
+    const raw = readScoped(GUEST_KEY);
     if (raw) return JSON.parse(raw) as Goal[];
   } catch {
     // 损坏则回退初始数据
   }
-  return initialGoals;
+  return mode === 'guest' ? initialGoals : [];
 }
 
 function writeGuest(list: Goal[]) {
-  localStorage.setItem(GUEST_KEY, JSON.stringify(list));
+  writeScoped(GUEST_KEY, JSON.stringify(list));
 }
 
 export function useGoals(mode: DataMode) {
   const [status, setStatus] = useState<DataStatus>(
-    mode === 'guest' ? 'ready' : 'loading',
+    mode !== 'real' ? 'ready' : 'loading',
   );
   const [goals, setGoals] = useState<Goal[]>(
-    mode === 'guest' ? readGuest() : [],
+    mode !== 'real' ? readGuest(mode) : [],
   );
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const seqRef = useRef(0);
 
   const reload = useCallback(async () => {
-    if (mode === 'guest') {
-      setGoals(readGuest());
+    if (mode !== 'real') {
+      setGoals(readGuest(mode));
       setStatus('ready');
       return;
     }
@@ -89,8 +97,8 @@ export function useGoals(mode: DataMode) {
     async (input: Omit<Goal, 'id' | 'version'>): Promise<Goal> => {
       setSubmitting(true);
       try {
-        if (mode === 'guest') {
-          const item: Goal = { ...input, id: crypto.randomUUID() };
+        if (mode !== 'real') {
+          const item: Goal = { ...input, id: newId() };
           const next = [item, ...goals];
           setGoals(next);
           writeGuest(next);
@@ -103,6 +111,9 @@ export function useGoals(mode: DataMode) {
           progress: input.progress,
           next: input.next || null,
           color: input.color || null,
+          kind: input.kind ?? 'manual',
+          target: input.target ?? null,
+          activityLabel: input.activityLabel ?? null,
         });
         const item = mapRemote(created);
         setGoals((v) => [item, ...v]);
@@ -119,7 +130,7 @@ export function useGoals(mode: DataMode) {
       const target = goals.find((g) => g.id === id);
       if (!target) throw new Error('目标不存在');
 
-      if (mode === 'guest') {
+      if (mode !== 'real') {
         const next = goals.map((g) => (g.id === id ? { ...g, ...patch } : g));
         setGoals(next);
         writeGuest(next);
@@ -148,7 +159,7 @@ export function useGoals(mode: DataMode) {
 
   const deleteGoal = useCallback(
     async (id: string) => {
-      if (mode === 'guest') {
+      if (mode !== 'real') {
         const next = goals.filter((g) => g.id !== id);
         setGoals(next);
         writeGuest(next);

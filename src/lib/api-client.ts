@@ -5,7 +5,34 @@
  * 并发 401 只刷新一次、FormData 上传。
  */
 
-const BASE = "api";
+const DEFAULT_BASE = "api";
+const BASE_KEY = "liuji-api-base";
+
+/**
+ * 接口地址：
+ * - 同源部署（默认）走相对路径 "api"；
+ * - 双击 file:// 打开时没有同源，默认指向本机演示后端；
+ * - 用户可在「我的 → 服务端账号」里改写并保存。
+ */
+export function getApiBase(): string {
+  try {
+    const saved = localStorage.getItem(BASE_KEY);
+    if (saved) return saved.replace(/\/+$/, "");
+  } catch {
+    // localStorage 不可用时用默认值
+  }
+  if (typeof window !== "undefined" && window.location.protocol === "file:") {
+    return "http://127.0.0.1:8787/api";
+  }
+  return DEFAULT_BASE;
+}
+
+export function setApiBase(url: string): void {
+  const normalized = url.trim().replace(/\/+$/, "");
+  if (normalized) localStorage.setItem(BASE_KEY, normalized);
+  else localStorage.removeItem(BASE_KEY);
+}
+
 const DEFAULT_TIMEOUT = 15000;
 
 export class ApiClientError extends Error {
@@ -52,7 +79,7 @@ async function performRefresh(): Promise<string | null> {
   if (!refreshPromise) {
     refreshPromise = (async () => {
       try {
-        const res = await fetch(`${BASE}/auth/refresh`, {
+        const res = await fetch(`${getApiBase()}/auth/refresh`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ refreshToken }),
@@ -99,7 +126,7 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
 
   // 兼容反代网关剥离 Authorization 头的情况：同时把 token 放进 query 兜底。
   // 服务端两种都接受；header 仍在，正常环境不受影响。
-  let url = `${BASE}${path}`;
+  let url = `${getApiBase()}${path}`;
   if (accessToken) {
     url += `${path.includes("?") ? "&" : "?"}access_token=${encodeURIComponent(accessToken)}`;
   }

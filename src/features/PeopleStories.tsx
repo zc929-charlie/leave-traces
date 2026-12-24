@@ -1,3 +1,4 @@
+import { demoImage } from '@/lib/demo-tools'
 import { useState } from 'react'
 import { Check, Download, HeartHandshake, LockKeyhole, MapPin, ShieldCheck, UserRound, Users } from 'lucide-react'
 import { DemoTag, downloadText } from './shared'
@@ -6,9 +7,9 @@ import type { Notify } from './shared'
 type Person = { id: number; name: string; relation: string; src: string; authorized: boolean; count: number; place: string; nodes: { date: string; text: string }[] }
 
 const initialPeople: Person[] = [
-  { id: 1, name: '陈同学', relation: '项目队友', src: '/images/friends.jpg', authorized: true, count: 4, place: '创新实验室', nodes: [{ date: '2026.09', text: '第一次在同一个小组讨论' }, { date: '2026.11', text: '一起完成课程展示' }, { date: '2026.12', text: '把留迹做成第一版 Demo' }] },
-  { id: 2, name: '周同学', relation: '学习搭子', src: '/images/study.jpg', authorized: true, count: 3, place: '图书馆', nodes: [{ date: '2026.10', text: '第一次约好去图书馆' }, { date: '2026.11', text: '一起整理复习框架' }, { date: '2026.12', text: '完成本阶段学习计划' }] },
-  { id: 3, name: '许同学', relation: '班级同学', src: '/images/library.jpg', authorized: false, count: 2, place: '中心广场', nodes: [{ date: '2026.11', text: '第一次共同参加活动' }, { date: '2026.12', text: '留下班级共创影像' }] },
+  { id: 1, name: '陈同学', relation: '项目队友', src: demoImage('/images/friends.jpg'), authorized: true, count: 4, place: '创新实验室', nodes: [{ date: '2026.09', text: '第一次在同一个小组讨论' }, { date: '2026.11', text: '一起完成课程展示' }, { date: '2026.12', text: '把留迹做成第一版 Demo' }] },
+  { id: 2, name: '周同学', relation: '学习搭子', src: demoImage('/images/study.jpg'), authorized: true, count: 3, place: '图书馆', nodes: [{ date: '2026.10', text: '第一次约好去图书馆' }, { date: '2026.11', text: '一起整理复习框架' }, { date: '2026.12', text: '完成本阶段学习计划' }] },
+  { id: 3, name: '许同学', relation: '班级同学', src: demoImage('/images/library.jpg'), authorized: false, count: 2, place: '中心广场', nodes: [{ date: '2026.11', text: '第一次共同参加活动' }, { date: '2026.12', text: '留下班级共创影像' }] },
 ]
 
 export default function PeopleStories({ notify }: { notify: Notify }) {

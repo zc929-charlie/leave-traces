@@ -1,0 +1,17 @@
+# 留迹 AI 代理 · Cloudflare Workers 免费层配置
+# 文档：https://developers.cloudflare.com/workers/
+
+name = "liuji-ai"
+main = "worker.ts"
+compatibility_date = "2026-01-01"
+
+# 说明：
+# - 这里只放非敏感配置。API Key 绝不写进本文件。
+# - 部署后用命令设置密钥（只存服务端，前端读不到）：
+#     cd worker
+#     npx wrangler secret put BIGMODEL_API_KEY
+#   然后粘贴 sk- 开头的智谱 Key。
+#
+# - 可选：限制允许调用的页面来源，留空表示允许任意来源（公开 Demo 更省事）。
+#   如果填了，必须是完整 origin，例如 https://你的用户名.github.io
+# ALLOWED_ORIGIN = "https://your-name.github.io"

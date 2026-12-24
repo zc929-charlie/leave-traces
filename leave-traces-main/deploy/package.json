@@ -1,0 +1,10 @@
+{
+  "name": "liuji-deploy",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "留迹 · 单端口整合服务：静态前端 + 智谱免费 AI 代理（零第三方依赖）",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

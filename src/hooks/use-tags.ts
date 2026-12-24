@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { newId } from '../lib/id';
 import { ApiClientError, client } from '../lib/api-client';
 import type { DataStatus, Tag } from '../lib/types';
 import type { DataMode } from './use-memories';
@@ -61,7 +62,7 @@ export function useTags(mode: DataMode) {
       try {
         if (mode === 'guest') {
           const item: Tag = {
-            id: crypto.randomUUID(),
+            id: newId(),
             name: input.name,
             color: input.color ?? null,
             usageCount: 0,

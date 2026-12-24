@@ -1,3 +1,4 @@
+import { demoImage } from '@/lib/demo-tools'
 import { useEffect, useRef, useState } from 'react'
 import { AudioLines, BellOff, Check, Dice5, Gift, HeartHandshake, Image as ImageIcon, KeyRound, Loader2, LockKeyhole, Mail, Mic, PartyPopper, Send, ShieldCheck, Sparkles, Square, Ticket, WandSparkles } from 'lucide-react'
 import { DemoTag, FeatureIntro, Toggle, downloadText } from './shared'
@@ -132,7 +133,7 @@ export default function MemoryLab({ memories, notify }: { memories: Memory[]; no
       <div className="x-two-columns">
         <section className="x-paper x-together-card">
           <div className="x-card-heading"><div><HeartHandshake size={20} /><h3>同框回忆</h3></div><DemoTag>授权后可见</DemoTag></div>
-          <div className={`x-together-preview ${auth !== 'open' ? 'locked' : ''}`}><img src="/images/friends.jpg" alt="同框好友" /><div className="x-blurred-avatars"><span>陈</span><span>周</span><span>许</span></div></div>
+          <div className={`x-together-preview ${auth !== 'open' ? 'locked' : ''}`}><img src={demoImage('/images/friends.jpg')} alt="同框好友" /><div className="x-blurred-avatars"><span>陈</span><span>周</span><span>许</span></div></div>
           {auth === 'locked' && <div className="x-lock-message"><LockKeyhole size={21} /><strong>发现 6 次同框</strong><p>当前只显示模糊头像和次数，对方授权后才解锁合影集与共同时间轴。</p><button className="primary-button" onClick={requestAuthorization}><KeyRound size={16} />请求授权</button></div>}
           {auth === 'pending' && <div className="x-lock-message"><ShieldCheck size={22} /><strong>授权请求已发送</strong><p>正在等待对方确认…</p></div>}
           {auth === 'open' && <div className="x-common-timeline"><p><Check size={15} />已解锁 4 张合影与 3 个共同节点</p><span>2026.09 初次相识</span><span>2026.11 一起完成课程展示</span><span>2026.12 加入同一个项目小组</span></div>}
