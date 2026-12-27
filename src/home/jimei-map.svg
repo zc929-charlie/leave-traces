@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 650" stroke-linejoin="round" stroke-linecap="round">
+ <title>厦理校园足迹示意图</title>
+ <desc>图中标记用来浏览地点和照片，不表示道路、真实方位和比例。</desc>
+ <defs>
+  <linearGradient id="grass" x2=".3" y2="1"><stop stop-color="#e9eee0"/><stop offset="1" stop-color="#ecf0dd"/></linearGradient>
+  <linearGradient id="water" x2=".2" y2="1"><stop stop-color="#9dcac4"/><stop offset="1" stop-color="#b9ded4"/></linearGradient>
+  <pattern id="paving" width="9" height="9" patternUnits="userSpaceOnUse"><path stroke="#efe9db" fill="none" d="M0 9H9V0"/></pattern>
+  <g id="tree">
+   <ellipse cx="4" cy="1" rx="16" ry="5" fill="#c1d0b8"/>
+   <path fill="#769177" d="M-1 1l-1-17h4L1 1z"/>
+   <path fill="#97b595" d="M-14-20q0-10 5-12q3-7 10-6q9-1 10 9q6 5 3 15q-5 10-16 8q-13-1-12-14z"/>
+   <path fill="#b8cc99" d="M-14-18q0-10 4-13q3-8 12-7q10 2 9 9q-6 1-6 8q-8-5-10 4z"/>
+   <path stroke="#70916f" stroke-width="1.4" d="M0-6v-18m0 10 6-6m-6 4-6-5" fill="none"/>
+  </g>
+  <g id="palm">
+   <ellipse cx="1" cy="1" rx="12" ry="3" fill="#b0bda2"/>
+   <path stroke="#9a9077" stroke-width="4" d="M0 0q-2-19 2-39"/>
+   <path fill="#538668" d="M2-41q-24-17-30 5q13-7 30-5q-23 4-17 19q6-14 17-16q12 6 13 15q5-11-11-18q18-6 24 4q-6-21-26-4"/>
+   <path fill="#81a975" d="M4-40q-2-23-18-20q8 2 16 19q10-19 23-16q-11-9-21 17"/>
+  </g>
+  <g id="grove">
+   <use href="#tree" transform="translate(0 0) scale(.8)"/><use href="#tree" transform="translate(25 4) scale(1.18)"/>
+   <use href="#tree" transform="translate(52 -1) scale(.9)"/><use href="#tree" transform="translate(70 2) scale(.64)"/>
+  </g>
+  <g id="green">
+   <path d="M0 0q-2-11 10-9q1-10 12-8q10-2 13 10q13-4 12 7" fill="#85a77c"/>
+   <path d="M3 0q3-11 12-5q7-13 16 0q9-2 13 5" fill="#b3c593"/>
+  </g>
+  <pattern id="windows" width="14" height="15" patternUnits="userSpaceOnUse">
+   <rect width="9" height="8" x="3" y="5" fill="#799b9b" rx="1"/><path d="M4 6h7" stroke="#bdd2cf" stroke-width="1.3"/>
+  </pattern>
+  <g id="block">
+   <path fill="#ced5ba" d="M-70 0h145l20 8-157 4z"/>
+   <path fill="#fbf5e4" stroke="#d0cbb8" d="M-70 0v-70H54V0z"/>
+   <path d="M54-70l17 10v60H54Z" fill="#c8ccbb"/>
+   <path d="M-72-70h126l17 10h-8l-10-6H-72z" fill="#df9a77"/>
+   <rect x="-65" y="-61" width="113" height="52" fill="url(#windows)"/>
+   <path d="M-65-46H50m-115 15H50M-65-16H50" fill="none" stroke="#d8b398" stroke-width="2"/>
+   <path d="M-17 0v-17H4V0" fill="#537777"/>
+   <path d="M-23-16H11" stroke="#b57d62" stroke-width="4"/>
+   <path d="M59-51h6m-6 13h6m-6 13h6" stroke="#91a69d" stroke-width="5"/>
+  </g>
+  <path id="roads" d="M-20 134Q203 80 332 201Q437 278 566 184Q708 105 941 150M276-25L266 127Q270 216 299 264L252 386L287 554L201 678M601-12Q574 128 637 212L652 417L596 503L678 670M-25 285L161 246Q365 293 428 278Q471 249 679 261L894 224M-18 503L235 481Q416 522 599 494L950 456M427 499L438 655M-17 608L313 607Q442 598 589 603L910 591"/>
+ </defs>
+ <path fill="url(#grass)" d="M0 0h900v650H0z"/>
+ <g fill="#d9e6ce">
+  <path d="M0 0h196l-28 55-178 39zM727 0h173v235l-39-17-25-106-95-30zM0 342l90-28 110 30 15 93L0 466zM691 254l210-19v193l-170 22-44-45zM84 528l120-24 23 89-159 3zM0 615l192 2-15 38H0zM730 500l170-9v161H717l-39-109z"/>
+ </g>
+ <use href="#roads" fill="none" stroke="#d4dcc9" stroke-width="23"/>
+ <use href="#roads" fill="none" stroke="#fdf9ee" stroke-width="19"/>
+ <use href="#roads" fill="none" stroke="#eee8d9" stroke-dasharray="8 12" stroke-width="2"/>
+ <!-- 球场和看台 -->
+ <g transform="translate(32,34) rotate(-7 106 78)">
+  <rect width="203" height="135" rx="68" fill="#d99b82"/>
+  <g stroke="#fff5dc" fill="none" opacity=".86"><rect x="5" y="5" width="193" height="125" rx="63"/><rect x="11" y="11" width="181" height="113" rx="57"/><rect x="17" y="17" width="169" height="101" rx="51"/></g>
+  <rect x="23" y="23" width="157" height="89" rx="44" fill="#8fba94"/>
+  <path stroke="#d6ecd0" fill="none" d="M46 32h111v71H46zM101 32v71M46 51h20v33H46M157 51h-20v33h20"/>
+  <circle cx="101" cy="67" r="15" fill="none" stroke="#d6ecd0"/>
+ </g>
+ <use href="#grove" transform="translate(1 216) scale(.88)"/><use href="#palm" x="235" y="210"/>
+ <use href="#grove" x="230" y="60"/><use href="#tree" x="41" y="64"/>
+ <use href="#grove" x="194" y="268"/>
+ <!-- 图文信息中心 -->
+ <g transform="translate(439,147)">
+  <ellipse cx="12" cy="4" rx="123" ry="10" fill="#c0ceba"/>
+  <path fill="#bec9bc" d="M-90-36v-36h181v36"/>
+  <path fill="#f6f1df" d="M-85-65H75V-5H-85z"/>
+  <rect x="-79" y="-61" width="151" height="50" fill="url(#windows)"/>
+  <path d="M-61-84q57-19 121 0v77Q0 9-61-7z" fill="#88a8a6"/>
+  <path stroke="#f8efda" stroke-width="5" d="M-54-83v75m11-78v80m11-82v85m11-87v88m11-89v90M1-92v91m11-89v89m11-88v87m11-86v83m11-81v80m11-77v73"/>
+  <path d="M-65-86q65-21 129 0v9q-68-17-129 0z" fill="#fff8e9" stroke="#d8cbb9"/>
+  <path d="M-22 0v-26h45V0" fill="#466b70"/>
+  <path d="M-30-26H31M-35-1H36M-40 4H41" stroke="#eedcc3" stroke-width="5"/>
+ </g>
+ <use href="#palm" x="341" y="156"/><use href="#palm" x="537" y="157"/>
+ <use href="#tree" x="304" y="107"/><use href="#grove" transform="translate(563 91) scale(.75)"/>
+ <!-- 实验楼 -->
+ <use href="#block" transform="translate(747,109) scale(1.06)"/><use href="#block" transform="translate(758,167) scale(.93)"/>
+ <use href="#grove" x="817" y="159"/><use href="#tree" x="682" y="163"/><use href="#grove" x="712" y="244"/>
+ <use href="#green" x="838" y="174"/><use href="#green" x="375" y="232"/>
+ <!-- 三鉴湖 -->
+ <path d="M330 308C360 268 427 303 473 288C590 248 683 343 597 428C516 507 353 475 311 408Q290 367 330 308Z" fill="url(#water)" stroke="#d1dfbd" stroke-width="12"/>
+ <path d="M339 335h42m123-2h65m-243 23h24m187 15h48m-59 23h23m-166 35h29m61 16h36m-160-66h37m128-62h21m-134 9h19m65 14h33m17 78h25m-133 29h38" stroke="#dfefe4" stroke-width="3" fill="none"/>
+ <g transform="translate(456 348)">
+  <path d="M-9-25q-18-10-19 3c11-5 13 1 11 8c-2 11-7 19 8 26q31 5 43-12q-12 4-13 0c-11-6-24 8-29-1q-2-6 0-10q4-15-1-16" fill="#32483d"/>
+  <path stroke="#ec865a" d="M-28-23l-5 4" stroke-width="4"/>
+  <path d="M-39 15h54m-35 6h57" stroke="#e5f2e8" stroke-width="2"/>
+ </g>
+ <use href="#palm" x="318" y="303"/><use href="#grove" x="542" y="292"/>
+ <use href="#tree" x="323" y="459"/><use href="#tree" x="362" y="474"/><use href="#palm" x="614" y="440"/>
+ <use href="#green" x="292" y="326"/><use href="#green" x="498" y="488"/>
+ <!-- 林荫道 -->
+ <path d="M38 282L251 459M68 262L270 435" stroke="#fffaec" stroke-width="14" fill="none"/>
+ <path d="M58 276L260 448" stroke="#ebdec1" stroke-width="26" />
+ <g>
+  <use href="#tree" x="56" y="332"/><use href="#tree" x="82" y="354"/><use href="#tree" x="106" y="376"/>
+  <use href="#tree" x="112" y="280"/><use href="#tree" x="139" y="302"/><use href="#tree" x="168" y="326"/><use href="#tree" x="196" y="350"/>
+  <use href="#tree" x="222" y="371"/><use href="#tree" x="249" y="394"/>
+  <use href="#green" x="46" y="404"/><use href="#grove" x="65" y="486"/>
+ </g>
+ <!-- 艺术会堂 -->
+ <g transform="translate(756 354)">
+  <path d="M-87-36Q-64-76-29-76H26Q67-76 90-36v33L0 5L-87 0z" fill="#f6ebd6"/>
+  <path d="M-88-36Q-62-76-29-76H24Q64-76 90-36L0-24Z" fill="#dfab86"/>
+  <path d="M-76-32L0-21L78-33V-7L0 0L-76-5Z" fill="#81a29f"/>
+  <path d="M-62-29v23m16-19v20m17-18v21m17-20v22m24-22v22m17-23v21m17-23v21m16-24v22" stroke="#f9f3e6" stroke-width="5"/>
+  <path d="M-36 3h72m-76 5h80" stroke="#cabab0" stroke-width="4"/>
+ </g>
+ <use href="#palm" x="663" y="371"/><use href="#palm" x="851" y="370"/><use href="#green" x="830" y="373"/>
+ <use href="#grove" x="809" y="455"/>
+ <!-- 校门、广场 -->
+ <path d="M308 515h275l13 84H308z" fill="#f7f1df"/>
+ <path d="M308 515h275l13 84H308z" fill="url(#paving)"/>
+ <use href="#palm" x="357" y="564"/><use href="#palm" x="556" y="564"/>
+ <g transform="translate(454 567)">
+  <path d="M-82 0v-35H83V0" fill="none" stroke="#c0cabc" stroke-width="7"/>
+  <path d="M-72-49H71v12H-72z" fill="#fff9e9" stroke="#cdc7b2"/>
+  <path d="M-75 0v-60h19V0M56 0v-60h19V0M-84 0v-34h9V0M75 0v-34h9V0" fill="#fff9ed" stroke="#c4c7b3"/>
+  <path d="M-73-55h16m115 0h15M-86-4h30M56-4h30" stroke="#899d8f" stroke-width="6"/>
+  <path d="M-37-43h75" stroke="#aa8256" stroke-dasharray="7 6" stroke-width="4"/>
+ </g>
+ <use href="#grove" x="300" y="584"/><use href="#grove" x="540" y="584"/>
+ <use href="#block" transform="translate(117,580) scale(.9 .55)"/><use href="#block" transform="translate(778,568) scale(1.18 .8)"/>
+ <use href="#grove" x="15" y="591"/><use href="#grove" x="159" y="596"/>
+ <use href="#grove" x="684" y="593"/><use href="#palm" x="811" y="593"/>
+ <use href="#green" x="839" y="596"/>
+ <use href="#tree" transform="translate(33,653) scale(1.2)"/><use href="#grove" x="112" y="660"/><use href="#grove" x="271" y="658"/><use href="#grove" x="607" y="658"/><use href="#grove" x="741" y="650"/><use href="#tree" x="862" y="646"/>
+</svg>
