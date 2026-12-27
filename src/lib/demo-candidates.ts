@@ -22,9 +22,9 @@ export type DemoCandidate = {
 export type CandidateStatus = '待确认' | '已收藏' | '已忽略'
 
 export const demoCandidates: DemoCandidate[] = [
-  { id: 1, src: demoImage('/images/study.jpg'), title: '在图书馆的一次专注讨论', location: '图书馆', date: localDay(-1), time: '15:42', device: '图书馆入口影像终端', score: '演示匹配 98.2%' },
-  { id: 2, src: demoImage('/images/project.jpg'), title: '项目讨论结束后的一刻', location: '图书馆', date: localDay(-1), time: '14:18', device: '图书馆入口影像终端', score: '演示匹配 96.7%' },
-  { id: 3, src: demoImage('/images/sport.jpg'), title: '今天也留了一点时间给运动', location: '体育馆', date: localDay(-2), time: '18:06', device: '体育馆入口影像终端', score: '演示匹配 97.4%' },
+  { id: 1, src: demoImage('/images/study.jpg'), title: '图书馆小组自习', location: '图书馆', date: localDay(-1), time: '15:42', device: '图书馆入口影像终端', score: '演示匹配 98.2%' },
+  { id: 2, src: demoImage('/images/project.jpg'), title: '项目讨论', location: '图书馆', date: localDay(-1), time: '14:18', device: '图书馆入口影像终端', score: '演示匹配 96.7%' },
+  { id: 3, src: demoImage('/images/sport.jpg'), title: '体能训练', location: '体育馆', date: localDay(-2), time: '18:06', device: '体育馆入口影像终端', score: '演示匹配 97.4%' },
 ]
 
 const IGNORED_KEY = 'demo-ignored'

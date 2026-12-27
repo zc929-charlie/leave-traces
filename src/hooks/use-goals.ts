@@ -52,7 +52,9 @@ function readGuest(mode: DataMode = 'guest'): Goal[] {
 }
 
 function writeGuest(list: Goal[]) {
-  writeScoped(GUEST_KEY, JSON.stringify(list));
+  if (!writeScoped(GUEST_KEY, JSON.stringify(list))) {
+    throw new ApiClientError(0, 'STORAGE_FULL', '目标未保存，请检查浏览器存储空间。');
+  }
 }
 
 export function useGoals(mode: DataMode) {
@@ -100,8 +102,8 @@ export function useGoals(mode: DataMode) {
         if (mode !== 'real') {
           const item: Goal = { ...input, id: newId() };
           const next = [item, ...goals];
-          setGoals(next);
           writeGuest(next);
+          setGoals(next);
           return item;
         }
         const created = await client.post<RemoteGoal>('/goals', {
@@ -132,8 +134,8 @@ export function useGoals(mode: DataMode) {
 
       if (mode !== 'real') {
         const next = goals.map((g) => (g.id === id ? { ...g, ...patch } : g));
-        setGoals(next);
         writeGuest(next);
+        setGoals(next);
         return;
       }
       try {
@@ -161,8 +163,8 @@ export function useGoals(mode: DataMode) {
     async (id: string) => {
       if (mode !== 'real') {
         const next = goals.filter((g) => g.id !== id);
-        setGoals(next);
         writeGuest(next);
+        setGoals(next);
         return;
       }
       await client.del(`/goals/${id}`);

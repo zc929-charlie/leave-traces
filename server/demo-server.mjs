@@ -2,7 +2,7 @@
  * 【新增文件 · 2026-12-22 · 轻量演示后端】demo-server.mjs
  *
  * 用途：让「服务端账号」在本地真正可用（原 api/ 目录仍缺 @db/schema，无法构建）。
- * 只做两件事，零第三方依赖，数据落 .local-data/：
+ * 账号、同步与可选的 Pi 工具服务，数据落 .local-data/：
  *   1) 账号：注册 / 登录 / 刷新 / 当前用户 / 退出（密码 scrypt 加盐，token 为 HMAC 签名）
  *   2) 按账号同步一份前端状态（相册、目标、活动等），换浏览器登录可恢复
  * 不替代正式后端，也不模拟学校系统；仅用于演示与联调。
@@ -154,8 +154,8 @@ async function serveStatic(req, res) {
   const dist = path.join(ROOT, 'dist')
   if (!fs.existsSync(dist)) return false
   const url = new URL(req.url, 'http://localhost')
-  let filePath = path.join(dist, decodeURIComponent(url.pathname))
-  if (!filePath.startsWith(dist)) return false
+  let filePath = path.join(dist, decodeURIComponent(url.pathname.replace(/^\/leave-traces\//, '/')))
+  if (filePath !== dist && !filePath.startsWith(dist + path.sep)) return false
   if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) filePath = path.join(dist, 'index.html')
   if (!fs.existsSync(filePath)) return false
   const body = await fsp.readFile(filePath)
@@ -202,9 +202,21 @@ async function forwardJson(url, apiKey, payload, timeoutMs = 60000) {
   }
 }
 
+// The shared key is opt-in and available only to a loopback deployment.
+const envFile = path.join(ROOT, '.env.local')
+if (fs.existsSync(envFile)) process.loadEnvFile(envFile)
+const localHost = host => /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host || '')
+function guideConfig(req,user) {
+  if (!localHost(HOST) || !localHost(req.headers.host)) return null
+  const account = user && readAiConfig(user.id)
+  if (account?.apiKey) return account
+  const apiKey = process.env.DEEPSEEK_API_KEY?.trim()
+  return apiKey ? {baseURL:'https://api.deepseek.com',model:process.env.DEEPSEEK_MODEL || 'deepseek-flash',apiKey} : null
+}
+let running = 0
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost')
-  const route = url.pathname.replace(/^\/api/, '') || '/'
+  const route = url.pathname.replace(/^\/leave-traces\/api\//, '/api/').replace(/^\/api/, '') || '/'
   const method = req.method || 'GET'
 
   if (method === 'OPTIONS') {
@@ -306,8 +318,8 @@ const server = createServer(async (req, res) => {
       if (!model) return fail(res, 400, 'NO_MODEL', '请填写文本模型名称')
       const prev = readAiConfig(user.id)
       // 没重新填 Key 时沿用已保存的 Key，避免每次保存都要重输
-      const finalKey = apiKey || prev?.apiKey || ''
-      if (!finalKey) return fail(res, 400, 'NO_KEY', '请填写 API Key')
+      const finalKey = apiKey || (prev?.baseURL===baseURL ? prev.apiKey : '')
+      if (!finalKey) return fail(res, 400, 'NO_KEY', '首次配置或更换地址，请填写对应的 API Key')
       const config = {
         baseURL,
         model,
@@ -316,7 +328,7 @@ const server = createServer(async (req, res) => {
         apiKey: finalKey,
         updatedAt: new Date().toISOString(),
       }
-      fs.writeFileSync(aiConfigFile(user.id), JSON.stringify(config))
+      fs.writeFileSync(aiConfigFile(user.id), JSON.stringify(config), { mode: 0o600 })
       return send(res, 200, { ok: true, configured: true, textModel: config.model, imageModel: config.imageModel, visionModel: config.visionModel })
     }
 
@@ -326,6 +338,7 @@ const server = createServer(async (req, res) => {
       return send(res, 200, {
         ok: true,
         service: 'liuji-demo-server',
+        guideModel: guideConfig(req,user)?.model || '',
         accounts: Object.keys(readUsers()).length,
         provider: config ? 'openai-compatible' : 'none',
         configured: Boolean(config),
@@ -333,6 +346,35 @@ const server = createServer(async (req, res) => {
         imageModel: config?.imageModel || '',
         reason: config ? undefined : '尚未填写模型接口与 Key（我的 → AI 模型设置）',
       })
+    }
+
+    if (route === '/guide' && method === 'POST') {
+      // Only the local UI may invoke the paid agent. No remote proxy or generic command interface.
+      const origin = req.headers.origin
+      if ((origin && origin !== 'http://'+req.headers.host && origin !== 'https://'+req.headers.host)
+        || !req.headers['content-type']?.startsWith('application/json') || req.headers['x-liuji']!=='guide')
+        return fail(res,403,'ORIGIN','仅支持本机页面')
+      const user = currentUser(req,readUsers())
+      if (req.headers.authorization && !user) return fail(res,401,'AUTH','请重新登录')
+      const config = guideConfig(req,user)
+      if (!config) return fail(res,400,'NO_MODEL','尚未配置模型')
+      if (running>=2) return fail(res,429,'BUSY','请稍后重试')
+      const {guide,input}=await import('./guide.mjs')
+      const parsed=input.safeParse(await readJson(req))
+      if (!parsed.success) return fail(res,400,'DATA','请检查输入长度或档案格式')
+      const controller=new AbortController()
+      const timer=setTimeout(()=>controller.abort(),60000)
+      res.on('close',()=>controller.abort())
+      res.writeHead(200,{'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store'})
+      const emit = value=>{if(!res.destroyed)res.write(JSON.stringify(value)+'\n')}
+      running++
+      try {
+        const answer=await guide(parsed.data,config,emit,controller.signal)
+        emit({answer})
+      } catch {
+        emit({error:'模型暂时不可用，请检查模型配置和网络。'})
+      } finally { running--;clearTimeout(timer);res.end() }
+      return
     }
 
     if (route === '/chat' && method === 'POST') {

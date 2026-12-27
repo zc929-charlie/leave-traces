@@ -184,7 +184,7 @@ export function useMemories(mode: DataMode) {
     async (id: string) => {
       if (mode !== 'real') {
         const next = memories.filter((m) => m.id !== id);
-        writeGuest(next);
+        if (!writeGuest(next)) throw new ApiClientError(0, 'STORAGE_FULL', '修改未保存，请检查浏览器存储空间。');
         setMemories(next);
         return;
       }
@@ -205,7 +205,7 @@ export function useMemories(mode: DataMode) {
         const next = memories.map((m) =>
           m.id === id ? { ...m, ...patch } : m,
         );
-        writeGuest(next);
+        if (!writeGuest(next)) throw new ApiClientError(0, 'STORAGE_FULL', '修改未保存，请检查浏览器存储空间。');
         setMemories(next);
         return;
       }

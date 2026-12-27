@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react'
-import { Building2, Camera, Check, ChevronRight, Clock3, Download, ImagePlus, Loader2, Map, MapPin, Pencil, Plus, ScanFace, Sparkles, Trash2, Upload, Wand2 } from 'lucide-react'
-import { DemoTag, downloadText } from './shared'
+import { Building2, Camera, Check, ChevronRight, Clock3, Download, ImagePlus, Loader2, MapPin, Pencil, Plus, ScanFace, Sparkles, Trash2, Upload, Wand2 } from 'lucide-react'
+import { downloadText } from './shared'
 import type { Memory, Notify } from './shared'
 import { readScoped, writeScoped } from '../lib/storage-scope'
 import { ApiClientError, client } from '../lib/api-client'
 import { newId } from '../lib/id'
 
-type Place = { id: string; name: string; x: number; y: number; match: string[]; description: string; custom?: boolean }
+import {places,type Place} from '../home/campus'
+import baseMap from '../home/jimei-map.svg'
 
 const CUSTOM_KEY = 'map-places'
 const BG_KEY = 'map-bg'
@@ -69,16 +70,6 @@ async function compressMap(file: File): Promise<string> {
 }
 
 
-const places: Place[] = [
-  { id: 'library', name: '图书馆', x: 8, y: 14, match: ['图书馆'], description: '自习、讨论与那些把难题慢慢拆开的时刻。' },
-  { id: 'lab', name: '创新实验室', x: 55, y: 10, match: ['创新', '实验'], description: '从第一行代码到第一次项目展示，想法在这里落地。' },
-  { id: 'gym', name: '体育馆', x: 16, y: 67, match: ['体育'], description: '运动、汗水，以及忙碌生活里留给自己的时间。' },
-  { id: 'path', name: '林荫道', x: 60, y: 60, match: ['林荫'], description: '上下课走过无数次的路，也藏着普通又明亮的一天。' },
-  { id: 'square', name: '中心广场', x: 38, y: 36, match: ['广场'], description: '活动、展览与关于未来的第一次想象。' },
-  { id: 'teaching', name: '教学楼', x: 73, y: 30, match: ['教学楼', '教室'], description: '课堂、展示和每一个认真听讲的日常。' },
-  { id: 'dorm', name: '学生宿舍', x: 5, y: 39, match: ['宿舍', '寝室'], description: '回到自己的小天地，收藏最真实的生活片段。' },
-  { id: 'canteen', name: '食堂', x: 73, y: 76, match: ['食堂'], description: '一顿饭、一次闲聊，也是大学生活的组成部分。' },
-]
 
 export default function CampusMap({ memories, onAddMemory, notify }: { memories: Memory[]; onAddMemory: (location?: string) => void; notify: Notify }) {
   const [customPlaces, setCustomPlaces] = useState<Place[]>(readCustom)
@@ -119,18 +110,26 @@ export default function CampusMap({ memories, onAddMemory, notify }: { memories:
   const percentage = groups.length ? Math.round((litCount / groups.length) * 100) : 0
   const visibleMemories = selected && showAll ? selected.memories : selected ? selected.memories.slice(0, 3) : []
 
+  function storePlaces(key: string, value: unknown) {
+    if (writeScoped(key, JSON.stringify(value))) return true
+    notify('地点设置未保存，请检查浏览器存储空间')
+    return false
+  }
+
   function persist(next: Place[]) {
+    if (!storePlaces(CUSTOM_KEY, next.map(({ id, name, x, y }) => ({ id, name, x, y })))) return false
     setCustomPlaces(next)
-    writeScoped(CUSTOM_KEY, JSON.stringify(next.map((item) => ({ id: item.id, name: item.name, x: item.x, y: item.y }))))
+    return true
   }
 
   function saveBg(next: string) {
+    if (!writeScoped(BG_KEY, next)) {notify('无法保存底图，请检查浏览器存储');return false}
     setMapBg(next)
-    writeScoped(BG_KEY, next)
+    return true
   }
 
   function positionFor(index: number) {
-    return { x: 14 + (index % 4) * 22, y: 46 + Math.floor(index / 4) * 16 }
+    return { x: 12 + (index % 4) * 25, y: 42 + (Math.floor(index / 4) % 3) * 16 }
   }
 
   function addPlace() {
@@ -145,7 +144,7 @@ export default function CampusMap({ memories, onAddMemory, notify }: { memories:
     }
     const spot = positionFor(customPlaces.length)
     const newPlaceId = newId()
-    persist([...customPlaces, { id: newPlaceId, name, x: spot.x, y: spot.y, match: [name], description: '你自己添加的地点', custom: true }])
+    if (!persist([...customPlaces, { id: newPlaceId, name, x: spot.x, y: spot.y, match: [name], description: '你自己添加的地点', custom: true }])) return
     setSelectedId(newPlaceId)
     setAdding(false)
     setNewName('')
@@ -155,12 +154,16 @@ export default function CampusMap({ memories, onAddMemory, notify }: { memories:
   function renamePlace() {
     const name = renameValue.trim().slice(0, 12)
     if (!selected || !name) return
+    if (groups.some(place => place.id !== selected.id && place.name === name)) {
+      notify('已经有同名地点了')
+      return
+    }
     if (selected.custom) {
-      persist(customPlaces.map((item) => (item.id === selected.id ? { ...item, name, match: [name] } : item)))
+      if (!persist(customPlaces.map((item) => (item.id === selected.id ? { ...item, name, match: [name] } : item)))) return
     } else {
       const next = { ...nameOverrides, [selected.id]: name }
+      if (!storePlaces(NAMES_KEY, next)) return
       setNameOverrides(next)
-      writeScoped(NAMES_KEY, JSON.stringify(next))
     }
     setRenaming(false)
     notify(`已改名为「${name}」，写记录时填新名字也能归到这里`)
@@ -169,11 +172,11 @@ export default function CampusMap({ memories, onAddMemory, notify }: { memories:
   function deletePlace() {
     if (!selected) return
     if (selected.custom) {
-      persist(customPlaces.filter((item) => item.id !== selected.id))
+      if (!persist(customPlaces.filter((item) => item.id !== selected.id))) return
     } else {
       const next = Array.from(new Set([...hiddenIds, selected.id]))
+      if (!storePlaces(HIDDEN_KEY, next)) return
       setHiddenIds(next)
-      writeScoped(HIDDEN_KEY, JSON.stringify(next))
     }
     setSelectedId('')
     setConfirmDelete(false)
@@ -181,10 +184,10 @@ export default function CampusMap({ memories, onAddMemory, notify }: { memories:
   }
 
   function restorePlaces() {
+    if (!storePlaces(HIDDEN_KEY, [])) return
     setHiddenIds([])
-    writeScoped(HIDDEN_KEY, JSON.stringify([]))
+    if (!storePlaces(NAMES_KEY, {})) return
     setNameOverrides({})
-    writeScoped(NAMES_KEY, JSON.stringify({}))
     notify('已恢复所有默认地点与名称')
   }
 
@@ -196,11 +199,7 @@ export default function CampusMap({ memories, onAddMemory, notify }: { memories:
     }
     try {
       const dataUrl = await compressMap(file)
-      saveBg(dataUrl)
-      setMapNotice('地图已设为底图，正在识别图上的建筑名称…')
-      notify('学校地图已上传，开始识别建筑')
-      // 上传后直接尝试识别：识别结果会按地图上的真实位置落点
-      await recognizePlaces(dataUrl)
+      if (saveBg(dataUrl)) setMapNotice('底图已保存。需要识别建筑时，可手动选择 AI 识别地点。')
     } catch {
       notify('地图读取失败，请换一张图片')
     }
@@ -239,7 +238,7 @@ export default function CampusMap({ memories, onAddMemory, notify }: { memories:
         })
         added += 1
       })
-      persist(merged)
+      if (!persist(merged)) return
       setMapNotice(
         added
           ? `已按地图位置识别 ${added} 个建筑：点击任一点位，可在右侧改成本校真实叫法（例如「学生宿舍」改成「博学苑」）。`
@@ -268,33 +267,33 @@ export default function CampusMap({ memories, onAddMemory, notify }: { memories:
 
   return (
     <section className="x-paper x-campus-explorer-section">
-      <div className="x-card-heading"><div><Map size={20} /><h3>我的校园回忆地图</h3></div><DemoTag>上传地图 · 识别改名</DemoTag></div>
+
       <div className="x-map-toolbar">
         <button className="secondary-button" onClick={() => { setAdding((value) => !value); setNewName('') }}><Plus size={15} />添加地点</button>
         <label className="secondary-button x-map-upload"><Upload size={15} />上传学校地图<input type="file" accept="image/*" onChange={(event) => { void handleMapUpload(event.target.files?.[0]); event.target.value = '' }} /></label>
         <button className="secondary-button" onClick={() => { void recognizePlaces() }} disabled={aiBusy}>{aiBusy ? <Loader2 size={15} className="spin" /> : <Wand2 size={15} />}{aiBusy ? '识别中…' : 'AI 识别地点'}</button>
-        {mapBg && <button className="text-button" onClick={() => { saveBg(''); setMapNotice('已移除底图，识别出的地点与名称仍保留') }}>移除底图</button>}
+        {mapBg && <button className="text-button" onClick={() => { if(saveBg('')) setMapNotice('已移除底图，识别出的地点与名称仍保留') }}>移除底图</button>}
         {(Object.keys(nameOverrides).length > 0 || hiddenIds.length > 0) && <button className="text-button" onClick={restorePlaces}>恢复默认地点</button>}
       </div>
       {adding && <div className="x-map-add"><input value={newName} onChange={(event) => setNewName(event.target.value)} placeholder="例如：东门咖啡 / 三楼自习区" maxLength={12} /><button className="primary-button" onClick={addPlace}>保存地点</button><button className="text-button" onClick={() => setAdding(false)}>取消</button></div>}
       {mapNotice && <p className="x-map-notice">{mapNotice}</p>}
-      <div className="x-explore-progress"><div><span>本学期已点亮 {litCount} / {groups.length} 个地点</span><strong>{percentage}%</strong></div><i><b style={{ width: `${percentage}%` }} /></i><p>{mapBg ? '已使用你上传的学校地图：识别到的点位可以逐个改名，改成本校真实叫法即可。' : '同一地点的照片自动聚合；不同日期留下记录，会逐渐形成完整的地点时间轴。'}</p></div>
+      <div className="x-explore-progress"><div><span>已记录 {litCount} / {groups.length} 个地点</span><strong>{percentage}%</strong></div><i><b style={{ width: `${percentage}%` }} /></i><p>{mapBg ? '已使用你上传的学校地图：识别到的点位可以逐个改名，改成本校真实叫法即可。' : '同一地点的照片自动聚合；不同日期留下记录，会逐渐形成完整的地点时间轴。'}</p></div>
       <div className="x-campus-explorer">
-        <div className={`x-campus-map x-campus-map-interactive ${mapBg ? 'has-map' : ''}`} aria-label="可点击的校园回忆地图">
-          {mapBg && <img className="x-campus-map-bg" src={mapBg} alt="学校地图底图" />}
+        <div className={`x-campus-map x-campus-map-interactive ${mapBg ? 'has-map' : 'has-map default-campus'}`} aria-label="可点击的校园回忆地图">
+          <img className="x-campus-map-bg" src={mapBg||baseMap} alt="校园示意图" />
           <div className="x-map-path path-a" /><div className="x-map-path path-b" />
-          <span className="x-map-lake">镜湖</span><span className="x-map-compass">N ↑</span>
+
           {groups.map((place) => {
             const count = place.memories.length
             return <button key={place.id} className={`${count ? `heat-${Math.min(3, count)}` : 'unlit'} ${selected?.id === place.id ? 'selected' : ''}`} style={{ left: `${place.x}%`, top: `${place.y}%` }} onClick={() => selectPlace(place.id)} aria-label={`${place.name}，${count}条回忆`}><Building2 size={18} /><span>{place.name}</span><strong>{count || '+'}</strong>{count > 0 && <i className="x-place-lit"><Check size={9} /></i>}</button>
           })}
-          <div className="x-map-scale">100%</div>
+
         </div>
 
         <aside className="x-place-detail" aria-live="polite">
           {selected ? (
             <>
-              <div className="x-place-detail-heading"><span>PLACE MEMORY</span><strong className={selected.memories.length ? 'lit' : ''}>{selected.memories.length ? '已点亮' : '待点亮'}</strong></div>
+              <div className="x-place-detail-heading"><span>地点记录</span><strong className={selected.memories.length ? 'lit' : ''}>{selected.memories.length ? '已点亮' : '待点亮'}</strong></div>
               <div className="x-place-custom-actions">
                 {renaming ? (
                   <>
@@ -303,7 +302,7 @@ export default function CampusMap({ memories, onAddMemory, notify }: { memories:
                     <button className="text-button" onClick={() => setRenaming(false)}>取消</button>
                   </>
                 ) : (
-                  <button className="text-button" onClick={() => { setRenameValue(selected.name); setRenaming(true) }}><Pencil size={13} />改成本校叫法</button>
+                  <button className="text-button" onClick={() => { setRenameValue(selected.name); setRenaming(true) }}><Pencil size={13} />修改名称</button>
                 )}
                 {confirmDelete ? (
                   <>

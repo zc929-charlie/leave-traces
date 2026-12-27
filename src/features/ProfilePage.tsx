@@ -34,7 +34,6 @@ export default function ProfilePage({ memories, goals, onExport, notify, onSwitc
   const [testingAi, setTestingAi] = useState(false)
 
   useEffect(() => {
-    if (!isServerAccount) return
     checkAiStatus().then(setAiStatus)
   }, [isServerAccount])
 
@@ -62,6 +61,7 @@ export default function ProfilePage({ memories, goals, onExport, notify, onSwitc
     try {
       await client.put('/ai/config', aiForm)
       setAiStatus(await checkAiStatus())
+      window.dispatchEvent(new Event('liuji-proxy-change'))
       setAiForm((form) => ({ ...form, apiKey: '' }))
       notify('模型设置已保存到本机演示服务')
     } catch (e) {
@@ -212,10 +212,10 @@ export default function ProfilePage({ memories, goals, onExport, notify, onSwitc
       </section>
 
       <section className="x-paper x-ai-setup-card">
-        <div className="x-card-heading"><div><Bot size={20} /><h3>AI 模型设置</h3></div><DemoTag>{aiStatus?.configured ? '已配置' : '未配置'}</DemoTag></div>
-        <p className="x-ai-setup-intro">填写任意 OpenAI 兼容接口（如 DeepSeek、硅基流动、智谱）。Key 只保存在本机演示服务端，浏览器不保存、不回传；未配置时助手仍用本地摘录，不会冒充大模型。</p>
+        <div className="x-card-heading"><div><Bot size={20} /><h3>AI 模型设置</h3></div><DemoTag>{(aiStatus?.configured||aiStatus?.guideModel) ? '已配置' : '未配置'}</DemoTag></div>
+        <p className="x-ai-setup-intro">{aiStatus?.guideModel?'当前模型 '+aiStatus.guideModel:'未配置时使用本地检索。'} 使用模型时会发送提问、对话片段、已确认记忆及相关记录文字。服务端账号可单独配置接口，密钥保存在本机服务目录。</p>
         <label className="x-retention-select">接口地址<input value={aiForm.baseURL} onChange={(event) => setAiForm((form) => ({ ...form, baseURL: event.target.value }))} placeholder="https://api.deepseek.com/v1" /></label>
-        <label className="x-retention-select">文本模型<input value={aiForm.model} onChange={(event) => setAiForm((form) => ({ ...form, model: event.target.value }))} placeholder="deepseek-chat" /></label>
+        <label className="x-retention-select">文本模型<input value={aiForm.model} onChange={(event) => setAiForm((form) => ({ ...form, model: event.target.value }))} placeholder="deepseek-flash" /></label>
         <label className="x-retention-select">图像模型（可选）<input value={aiForm.imageModel} onChange={(event) => setAiForm((form) => ({ ...form, imageModel: event.target.value }))} placeholder="例如 seedream-3.0" /></label>
         <label className="x-retention-select">视觉模型（可选，用于识别学校地图）<input value={aiForm.visionModel} onChange={(event) => setAiForm((form) => ({ ...form, visionModel: event.target.value }))} placeholder="留空则用上面的文本模型" /></label>
         <label className="x-retention-select">API Key<input type="password" value={aiForm.apiKey} onChange={(event) => setAiForm((form) => ({ ...form, apiKey: event.target.value }))} placeholder={aiStatus?.configured ? '已保存，留空则沿用原 Key' : 'sk-...'} /></label>
@@ -226,11 +226,11 @@ export default function ProfilePage({ memories, goals, onExport, notify, onSwitc
           </button>
         </div>
         {aiStatus && (
-          <div className={`x-ai-status ${aiStatus.configured ? 'ok' : 'warn'}`}>
-            {aiStatus.configured ? <Check size={16} /> : <ShieldCheck size={16} />}
+          <div className={`x-ai-status ${(aiStatus.configured || aiStatus.guideModel) ? 'ok' : 'warn'}`}>
+            {(aiStatus.configured || aiStatus.guideModel) ? <Check size={16} /> : <ShieldCheck size={16} />}
             <span>
-              {aiStatus.configured
-                ? `已接入 · 文本模型 ${aiStatus.textModel}${aiStatus.imageModel ? ` · 图像模型 ${aiStatus.imageModel}` : ''}`
+              {(aiStatus.configured || aiStatus.guideModel)
+                ? `已配置 · 文本模型 ${aiStatus.guideModel||aiStatus.textModel}${aiStatus.imageModel ? ` · 图像模型 ${aiStatus.imageModel}` : ''}`
                 : `尚未配置：${aiStatus.reason ?? '请填写接口地址、模型与 Key'}`}
             </span>
           </div>
