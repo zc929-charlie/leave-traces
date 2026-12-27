@@ -8,10 +8,10 @@ import { setStorageScope } from './lib/storage-scope'
 import { registerServiceWorker } from './lib/local-notify'
 
 // 免费本地通知：注册 Service Worker（失败静默，不影响主功能）
-void registerServiceWorker()
+if (import.meta.env.PROD) void registerServiceWorker()
 
 /**
- * 账号切换时换一份本地数据作用域，并让 App 重新挂载：
+ * 账号切换时更新本地数据作用域，App 内只重建账号相关内容。
  * 访客与每个本机账号互不可见；服务端账号不读本地记录。
  */
 function Root() {
@@ -23,7 +23,7 @@ function Root() {
         ? remoteScope(user.id)
         : 'guest'
   setStorageScope(scope)
-  return <App key={scope} />
+  return <App />
 }
 
 createRoot(document.getElementById('root')!).render(

@@ -20,6 +20,7 @@ export type AiStatus = {
   ok: boolean;
   provider: string;
   configured: boolean;
+  guideModel?: string;
   textModel: string;
   imageModel: string;
   reason?: string;
@@ -74,7 +75,7 @@ async function request<T>(path: string, body?: unknown, timeoutMs = 70000): Prom
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const token = getAccessToken();
+    const token = !base || new URL(base, location.href).origin===location.origin ? getAccessToken() : null;
     const res = await fetch(`${base}${path}`, {
       method: body === undefined ? "GET" : "POST",
       headers: {
@@ -110,9 +111,10 @@ async function request<T>(path: string, body?: unknown, timeoutMs = 70000): Prom
 /** 探测 AI 服务是否可用（用于界面显示状态，不泄露密钥） */
 export async function checkAiStatus(): Promise<AiStatus> {
   try {
-    const data = await request<Record<string, unknown>>("/health", undefined, 10000);
+    const data = await request<Record<string, unknown>>(getProxyUrl() ? "/health" : "/api/health", undefined, 10000);
     return {
       ok: true,
+      guideModel: !getProxyUrl() && data.service==="liuji-demo-server" ? String(data.guideModel??"") : "",
       provider: String(data.provider ?? "unknown"),
       configured: data.configured === true,
       textModel: String(data.textModel ?? ""),

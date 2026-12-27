@@ -56,7 +56,7 @@ export default function TodayCheckIn({ activities, weeklyGoal, onAdd, onRemove, 
 
 
   function undo(kind: ActivityKind) {
-    const latest = todayConfirmed.filter((item) => item.kind === kind).at(-1)
+    const latest = todayConfirmed.filter((item) => item.kind === kind && item.source === 'checkin').at(-1)
     if (!latest) return
     notify(onRemove(latest.id) ? '已撤销最近一次打卡' : '未能保存，请检查浏览器存储后重试')
   }
@@ -97,7 +97,7 @@ export default function TodayCheckIn({ activities, weeklyGoal, onAdd, onRemove, 
                 <span>{item.label}</span>
                 <em>{count ? `今日 ${count} 次` : '点击记录'}</em>
               </button>
-              {count > 0 && (
+              {todayConfirmed.some(a=>a.kind===item.key&&a.source==='checkin') && (
                 <button type="button" className="x-checkin-undo" onClick={() => undo(item.key)} aria-label={`撤销一次${item.label}`}>
                   <Undo2 size={12} />撤销
                 </button>

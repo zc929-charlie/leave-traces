@@ -1,6 +1,6 @@
 // 【新增文件 · 2026-12-22 · 本轮开发】活动计次的单元测试：周区间、跨年、去重、超额与手动目标。
 import { describe, expect, it } from 'vitest'
-import { confirmedTraining, goalView, startOfWeek, weeklyProgress } from './activities'
+import { photoInThisWeek, confirmedTraining, goalView, startOfWeek, weeklyProgress } from './activities'
 import type { ActivityEvent, Goal } from './types'
 
 function activity(patch: Partial<ActivityEvent> = {}): ActivityEvent {
@@ -18,6 +18,11 @@ function activity(patch: Partial<ActivityEvent> = {}): ActivityEvent {
 }
 
 describe('本周区间', () => {
+  it('历史照片按拍摄日期计入对应周，而非确认当天',()=>{
+    const today=new Date(2026,11,28,10)
+    expect(photoInThisWeek('2026-12-27',today)).toBe(false)
+    expect(photoInThisWeek('2026-12-28',today)).toBe(true)
+  })
   it('按本地周一 00:00 起算，周日 23:59 仍属本周', () => {
     const wednesday = new Date(2026, 11, 16, 12, 0)
     expect(startOfWeek(wednesday).getDay()).toBe(1)

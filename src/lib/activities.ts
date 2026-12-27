@@ -32,10 +32,10 @@ export const ACTIVITY_SOURCE_LABEL: Record<ActivityEvent['source'], string> = {
   manual: '手动记录',
 }
 
-function readStored(): ActivityEvent[] {
+function readStored(): ActivityEvent[] | null {
   try {
     const raw = readScoped(STORAGE_KEY)
-    if (!raw) return []
+    if (raw === null) return null
     const parsed = JSON.parse(raw)
     return Array.isArray(parsed) ? (parsed as ActivityEvent[]) : []
   } catch {
@@ -82,6 +82,10 @@ export function inCurrentWeek(iso: string, now = new Date()): boolean {
   const end = new Date(start)
   end.setDate(end.getDate() + 7)
   return time >= start && time < end.getTime()
+}
+
+export function photoInThisWeek(date: string, now = new Date()): boolean {
+  return inCurrentWeek(date + 'T12:00:00', now)
 }
 
 export function isSameLocalDay(iso: string, now = new Date()): boolean {
@@ -136,7 +140,7 @@ export function goalView(goal: Goal, activities: ActivityEvent[], now = new Date
 export function useActivities(mode: 'guest' | 'local' | 'real' | 'synced') {
   const [items, setItems] = useState<ActivityEvent[]>(() => {
     const stored = readStored()
-    if (stored.length) return stored
+    if (stored !== null) return stored
     // 只有访客用演示记录起步；本机账号与服务端账号从空数据开始
     if (mode !== 'guest') return []
     const seed = seedActivities()
@@ -147,7 +151,7 @@ export function useActivities(mode: 'guest' | 'local' | 'real' | 'synced') {
   // 切换账号或从真实模式回到访客时，重新读取对应数据源
   useEffect(() => {
     const stored = readStored()
-    setItems(stored.length ? stored : mode === 'guest' ? seedActivities() : [])
+    setItems(stored ?? (mode === 'guest' ? seedActivities() : []))
   }, [mode])
 
   const addActivity = useCallback(

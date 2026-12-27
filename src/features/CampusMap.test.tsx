@@ -56,7 +56,7 @@ describe('回忆地图自定义场所', () => {
     setStorageScope('guest')
     renderMap()
     click([...container.querySelectorAll('button')].find((button) => button.textContent.includes('学生宿舍')))
-    click([...container.querySelectorAll('button')].find((button) => button.textContent.includes('改成本校叫法')))
+    click([...container.querySelectorAll('button')].find((button) => button.textContent.includes('修改名称')))
     const input = container.querySelector('.x-place-custom-actions input') as HTMLInputElement
     act(() => {
       const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set

@@ -36,7 +36,15 @@ export default defineConfig(({ mode }) => {
     plugins: standalone ? [react(), fileProtocolHtml()] : [react()],
     base: standalone ? './' : env.VITE_BASE_PATH || '/leave-traces/',
     resolve: { alias: { '@': path.resolve(import.meta.dirname, 'src') } },
-    server: { port: 7100, host: true },
+    server: {
+      port: 7100, host: '127.0.0.1', strictPort: true,
+      fs: { deny: ['.env', '.env.*', '**/*.{crt,pem}', '**/.git/**','**/.local-data/**','**/work/**'] },
+      watch: { ignored: ['**/work/**','**/dist*/**','**/.local-data/**','**/leave-traces-main/**'] },
+      proxy: {
+        '/leave-traces/api/': { target:'http://127.0.0.1:8787', rewrite: p=>p.replace(/^\/leave-traces/, '') },
+        '/api/': 'http://127.0.0.1:8787',
+      },
+    },
     preview: { port: 7100, host: true },
     build: standalone
       ? {

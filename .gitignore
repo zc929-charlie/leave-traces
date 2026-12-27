@@ -8,3 +8,8 @@ dist-standalone/
 
 # 演示后端本地数据
 .local-data/
+
+/work/
+.env.*
+!.env.example
+*.tsbuildinfo
